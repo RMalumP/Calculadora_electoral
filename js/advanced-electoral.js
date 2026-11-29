@@ -1273,7 +1273,7 @@ function elecHtmlModal() {
   }[_elecModal];
   if (!cuerpo) return '';
   return `<div class="elec-modal-velo" data-accion="cerrar-modal"></div>
-    <div class="elec-modal${_elecModal === 'varias' ? ' ancho' : ''}" role="dialog" aria-label="${titulos[_elecModal]}">
+    <div class="elec-modal${_elecModal === 'varias' || _elecModal === 'partidos' ? ' ancho' : ''}" role="dialog" aria-label="${titulos[_elecModal]}">
       <div class="elec-modal-cab"><span>${titulos[_elecModal]}</span>
         <button type="button" class="elec-modal-x" data-accion="cerrar-modal" aria-label="Cerrar">✕</button></div>
       <div class="elec-modal-cuerpo">${cuerpo()}</div>
