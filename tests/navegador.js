@@ -171,7 +171,27 @@ async function usar(page, tab) {
         const m = elecDistrito(d.id);
         const out = { error: null, hechas: r.hechas, escanos: m.results.reduce((s, p) => s + p.seats, 0), total: m.seats,
           tarjeta: !!document.querySelector('.elec-tarjeta .elec-pct'), junts: elecPartidoPorTexto('JUNTS')?.key || '' };
+        // Partidos: modificar, eliminar (con sus datos) y volver con las siglas.
+        const vox = elecPartidoPorTexto('VOX').key;
+        elecRenombrar(vox, { name: 'Vox prueba' });
+        out.renombrado = elecPartidos().find(p => p.key === vox)?.name;
+        elecEliminarPartido(vox);
+        out.voxFuera = !_advEdits[d.id].pct[vox] && _elec.ocultos.includes(vox);
+        elecPartidoPorTexto('VOX');
+        out.voxVuelve = !_elec.ocultos.includes(vox);
+        // Bloques al pactómetro y Senado por clic, sin tocar el Congreso.
+        const pp = elecPartidoPorTexto('PP');
+        elecSetBloque(pp.key, 'right');
+        out.bloque = typeof pactBloques === 'undefined' || pactBloques.get(elecClaveBloque(pp)) === 'right';
+        const congreso = _advResult.national.map(p => p.seats).join();
+        _elec.camara = 'senado'; elecRender();
+        const prov = elecProvinciasSenado()[0];
+        for (let i = 0; i < 9; i++) elecSetSenadores(prov.id, pp.key, (elecSenadoresDe(prov.id)[pp.key] || 0) + 1);
+        out.senadoTope = elecSenadoresDe(prov.id)[pp.key] === elecAsientosSenado(prov);
+        out.congresoIgual = congreso === _advResult.national.map(p => p.seats).join();
+        _elec.camara = 'congreso';
         for (const modal of ['partidos', 'escanos', 'filo', 'varias', 'pegar', 'instantaneas']) { _elecModal = modal; elecRender(); }
+        _elecVerBloques = true; _elecEditPartido = pp.key; _elecModal = 'partidos'; elecRender(); _elecVerBloques = false; _elecEditPartido = null;
         _elecModal = null; _elec.proyeccion = true; elecRender(); _elec.proyeccion = false;
         advPctSalir(); advSetMode('simple');
         await new Promise(r => setTimeout(r, 300));
@@ -181,6 +201,10 @@ async function usar(page, tab) {
     if (elec.hechas !== 1 || !elec.tarjeta) throw new Error('el modo electoral no aplica la línea de porcentajes');
     if (elec.escanos !== elec.total) throw new Error(`el modo electoral reparte ${elec.escanos} de ${elec.total} escaños en Madrid`);
     if (!/JUNTS/.test(elec.junts)) throw new Error('las siglas «JUNTS» no encuentran a su partido');
+    if (elec.renombrado !== 'Vox prueba') throw new Error('modificar un partido no cambia su nombre');
+    if (!elec.voxFuera || !elec.voxVuelve) throw new Error('eliminar un partido no quita sus datos o no vuelve con sus siglas');
+    if (!elec.bloque) throw new Error('el bloque puesto en el modo electoral no llega al pactómetro');
+    if (!elec.senadoTope || !elec.congresoIgual) throw new Error('el Senado rápido pasa de los escaños en juego o toca el Congreso');
   } else if (tab === 'map') {
     await page.waitForFunction(() => document.querySelectorAll('#mapa-lienzo svg path').length > 20, { timeout: 60000 });
   } else if (tab === 'systems') {

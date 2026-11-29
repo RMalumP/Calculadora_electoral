@@ -277,6 +277,11 @@ function mapaPopupBarra(partidos, partido) {
       '</select></span></label>';
   }
 
+  if (typeof elecActivo === 'function' && elecActivo() && typeof elecHtmlSelectCompara === 'function') {
+    html += '<label title="Elección con la que se comparan subidas, bajadas y vuelcos">Comparar con <span class="adv-select-wrap">' +
+      elecHtmlSelectCompara('data-mapa-popup="compara"') + '</span></label>';
+  }
+
   html += '<label class="mapa-popup-check"><input type="checkbox" data-mapa-popup="puntos"' +
           (MAPA_POPUP.puntos ? ' checked' : '') + '> Puntos de escaños</label>' +
           '</div>';
@@ -400,6 +405,7 @@ document.addEventListener('change', e => {
   }
   else if (cual === 'modo') MAPA_POPUP.modo = el.value;
   else if (cual === 'partido') MAPA_POPUP.partido = el.value;
+  else if (cual === 'compara') { elecSetComparaEleccion(el.value); return; }  // repinta al cargarla
   advPopupRender();
 });
 
