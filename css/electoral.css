@@ -258,6 +258,8 @@ input.elec-pct.changed { border-color: var(--accent); background: var(--accent-p
 .elec-partidos tr.editando td { background: var(--accent-pale); }
 .elec-partidos tr.editando input[type="text"] { border-color: var(--accent); background: var(--surface); }
 .elec-p-acciones { white-space: nowrap; text-align: right; }
+.elec-p-antes { display: block; font-size: 0.72rem; color: var(--text-muted); }
+.elec-p-antes .elec-link { font-size: inherit; margin-left: 4px; }
 .elec-partidos th:nth-child(2), .elec-partidos th:nth-child(3) { text-align: left; }
 @media (min-width: 821px) { .elec-partidos td:nth-child(3) { min-width: 200px; } }
 .elec-p-acciones .elec-btn + .elec-btn { margin-left: 4px; }
