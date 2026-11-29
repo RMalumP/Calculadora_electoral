@@ -1266,6 +1266,12 @@ function elecHtmlCocientes(d, compacto) {
   const gana = new Set(todos.slice(0, an.toAllocate).map(x => `${x.k}|${x.s}`));
   const ultimo = todos[an.toAllocate - 1], primeroFuera = todos[an.toAllocate];
   const fmt = q => q >= 1000 ? Math.round(q).toLocaleString('es-ES') : q.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+  // Los que no pasan la barrera no entran en el reparto, pero se enseñan
+  // (en gris) para ver cuánto les faltaría.
+  const bloq = (d.results || []).filter(p => p.blockedReason && p.votes > 0).sort((a, b) => b.votes - a.votes).slice(0, compacto ? 3 : 8);
+  const filaBloq = p => `<tr class="bloq"><th><span class="elec-sw" style="background:${elecColor(p)}"></span>${advEscape(p.siglas || p.name)}
+      <span class="elec-t-barrera">barrera</span></th>${Array.from({ length: cols }, (_, s) => `<td>${fmt(p.votes / divFn(s))}</td>`).join('')}</tr>`;
+  const notaBloq = bloq.length ? `<p class="elec-nota">En gris, los que no llegan a la barrera: por ley no entran en el reparto aunque su cociente fuera mayor.</p>` : '';
   return filoHtml + `<div class="elec-coef-scroll"><table class="elec-coef">
     <thead><tr><th></th>${Array.from({ length: cols }, (_, i) => `<th>÷${divFn(i)}</th>`).join('')}</tr></thead>
     <tbody>${ps.map(p => `<tr><th><span class="elec-sw" style="background:${elecColor(p)}"></span>${advEscape(p.siglas || p.name)}</th>${
@@ -1274,8 +1280,8 @@ function elecHtmlCocientes(d, compacto) {
         const cls = [gana.has(key) ? 'gana' : '', ultimo && ultimo.k === p.key && ultimo.s === s ? 'ultimo' : '',
           primeroFuera && primeroFuera.k === p.key && primeroFuera.s === s ? 'aspirante' : ''].filter(Boolean).join(' ');
         return `<td class="${cls}">${fmt(p.votes / divFn(s))}</td>`;
-      }).join('')}</tr>`).join('')}</tbody>
-  </table></div>`;
+      }).join('')}</tr>`).join('')}${bloq.map(filaBloq).join('')}</tbody>
+  </table></div>${notaBloq}`;
 }
 
 function elecHtmlTarjeta(d) {
