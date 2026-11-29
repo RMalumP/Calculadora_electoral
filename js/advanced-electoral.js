@@ -1543,6 +1543,18 @@ function elecHtmlPartidos() {
   const sinDatos = k => !antVotos.get(k) && !presencia.get(k) && !senProv.get(k);
   const enFiltro = p => filtro === 'todos' || sinDatos(p.key)
     || (sen ? senProv.has(p.key) : (antVotos.get(p.key) > 0 || presencia.has(p.key)));
+  // Partidos de la base con las siglas o el nombre cambiados: se enseña cómo
+  // se llamaban, para ver de un vistazo un cambio hecho sin querer.
+  const base = new Map(advAllParties().map(p => [p.key, p]));
+  const orig = p => {
+    if (_advCustomParties[p.key] || !_elec.renombres?.[p.key]) return null;
+    const b = base.get(p.key);
+    return b && (b.siglas !== p.siglas || b.name !== p.name) ? b : null;
+  };
+  // Lo que se está escribiendo en la fila en edición no se pierde si los datos
+  // oficiales repintan la ventana a mitad.
+  const filaEd = _elecEditPartido ? select(`#elec-panel tr[data-editando="${CSS.escape(_elecEditPartido)}"]`) : null;
+  const tecleado = { sig: filaEd?.querySelector('.elec-p-sig')?.value, nom: filaEd?.querySelector('.elec-p-nom')?.value };
   const ps = elecPartidos().filter(p => !quitados.has(p.key) && enFiltro(p))
     .sort((a, b) => (sen ? (senTot.get(b.key) || 0) - (senTot.get(a.key) || 0) : 0)
       || (antVotos.get(b.key) || 0) - (antVotos.get(a.key) || 0));
@@ -1571,9 +1583,11 @@ function elecHtmlPartidos() {
         const nom = advEscape(p.siglas || p.name);
         const editando = _elecEditPartido === p.key;
         const celdas = editando
-          ? `<td><input type="text" class="elec-p-sig" value="${advEscape(p.siglas || '')}" data-k="psig|${k}" data-party="${k}" aria-label="Siglas"></td>
-             <td><input type="text" class="elec-p-nom" value="${advEscape(p.name || '')}" data-k="pnom|${k}" data-party="${k}" aria-label="Nombre"></td>`
-          : `<td><b>${advEscape(p.siglas || '')}</b></td><td>${advEscape(p.name || '')}</td>`;
+          ? `<td><input type="text" class="elec-p-sig" value="${advEscape(tecleado.sig ?? p.siglas ?? '')}" data-k="psig|${k}" data-party="${k}" aria-label="Siglas"></td>
+             <td><input type="text" class="elec-p-nom" value="${advEscape(tecleado.nom ?? p.name ?? '')}" data-k="pnom|${k}" data-party="${k}" aria-label="Nombre"></td>`
+          : `<td><b>${advEscape(p.siglas || '')}</b></td><td>${advEscape(p.name || '')}${orig(p) ? `
+              <span class="elec-p-antes" title="Siglas y nombre de la elección base">antes ${advEscape(orig(p).siglas || orig(p).name)}
+              <button type="button" class="elec-link" data-accion="p-original" data-party="${k}" title="Volver a las siglas y el nombre de la base">↺ deshacer</button></span>` : ''}</td>`;
         const acciones = editando
           ? `<button type="button" class="elec-btn elec-btn-mini" data-accion="p-guardar" data-party="${k}">Guardar</button>
              <button type="button" class="elec-btn elec-btn-sec elec-btn-mini" data-accion="p-cancelar">Cancelar</button>`
@@ -1755,6 +1769,7 @@ function elecInit() {
         _elecFoco = { k: `psig|${t.dataset.party}`, select: true };
         elecRender(); break;
       case 'p-cancelar': _elecEditPartido = null; elecRender(); break;
+      case 'p-original': delete _elec.renombres[t.dataset.party]; advRun(); break;
       case 'p-guardar': elecGuardarPartido(t.dataset.party); break;
       case 'p-restaurar': _elec.ocultos = []; elecRender(); break;
       case 'oficial-abrir': oficialAbrirWeb(); break;
