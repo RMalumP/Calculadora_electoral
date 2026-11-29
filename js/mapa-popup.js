@@ -457,5 +457,7 @@ document.addEventListener('click', e => {
   if (!el || !mapaMandoActivo(el)) return;
   const codigo = el.dataset.mapaPopupPieza;
   MAPA_POPUP.pieza = (codigo === MAPA_POPUP.pieza) ? null : codigo;
+  // En el modo electoral, la provincia pinchada se abre también abajo.
+  if (MAPA_POPUP.nivel === 'provincias' && typeof elecSeleccionarPorCodigo === 'function') elecSeleccionarPorCodigo(codigo);
   mapaRepintarTodo();
 });

@@ -337,6 +337,9 @@ input.elec-pct.changed { border-color: var(--accent); background: var(--accent-p
   .elec-t-nom, .elec-tabla .elec-t-votos { display: none; }
   .elec-tabla th:nth-child(4) { display: none; }
   .elec-tabla tfoot td:nth-child(4) { display: none; }
+  /* Sin columna «Ant.», los votos son la tercera. */
+  .elec-tabla-sin th:nth-child(4), .elec-tabla-sin tfoot td:nth-child(4) { display: table-cell; }
+  .elec-tabla-sin th:nth-child(3), .elec-tabla-sin tfoot td:nth-child(3) { display: none; }
   .elec-tabla td, .elec-tabla th { padding: 4px 4px; }
   .elec-t-part { white-space: normal; }
   .elec-sen-grid { grid-template-columns: 1fr 1fr; }
