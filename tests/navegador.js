@@ -65,6 +65,18 @@ async function usar(page, tab) {
     const esc = await page.evaluate(() =>
       [...document.querySelectorAll('#results-body .result-badge')].reduce((s, b) => s + (parseInt(b.textContent) || 0), 0));
     if (esc !== 350) throw new Error(`la calculadora reparte ${esc} escaños y no 350`);
+    // El porcentaje de un partido se puede escribir: los demás conservan sus votos.
+    const pct = await page.evaluate(() => {
+      const filas = [...document.querySelectorAll('#votes-body tr:not([data-is-otros])')];
+      const segundo = filas[1].querySelector('.votes-input').value;
+      const inp = filas[0].querySelector('.pct-input');
+      inp.value = '30,5'; inp.dispatchEvent(new Event('change', { bubbles: true }));
+      inp.blur();
+      calculate();
+      return { pct: inp.value, segundo, segundoDespues: filas[1].querySelector('.votes-input').value };
+    });
+    if (pct.pct !== '30.50%') throw new Error(`escribir un 30,5 % deja la casilla en «${pct.pct}»`);
+    if (pct.segundo !== pct.segundoDespues) throw new Error('cambiar el % de un partido cambia los votos de otro');
     // Escenarios con nombre: guardar, cambiar algo y volver.
     const escenario = await page.evaluate(async () => {
       const antes = [...document.querySelectorAll('#results-body .result-badge')].map(b => b.textContent).join('/');
@@ -118,6 +130,86 @@ async function usar(page, tab) {
     if (osc.error) throw new Error(osc.error);
     if (!osc.cambia) throw new Error('mover la oscilación cinco puntos no cambia ningún escaño');
     if (!osc.vuelve) throw new Error('dejar la oscilación a cero no devuelve el reparto original');
+    // Escenario por porcentajes: vacía, se escribe un % y vuelve al salir.
+    const esc = await page.evaluate(async () => {
+      const confirm0 = window.confirm; window.confirm = () => true;
+      try {
+        const antes = JSON.stringify(_advResult.national.map(p => [p.key, p.seats]));
+        advPctEmpezar();
+        await new Promise(r => setTimeout(r, 300));
+        const vacio = _advResult.national.reduce((s, p) => s + p.votes, 0);
+        const inp = document.querySelector('#adv-results .adv-edit-pct');
+        if (!inp) return { error: 'en el escenario por % no aparece ninguna casilla de porcentaje' };
+        const id = inp.dataset.district, key = inp.dataset.party;
+        inp.value = '28,8'; inp.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 300));
+        const d = _advResult.districts.find(x => x.id === id);
+        const p = d.results.find(x => x.key === key);
+        const ok = Math.abs(p.pct - 28.8) < 0.01 && p.seats > 0;
+        advPctSalir();
+        await new Promise(r => setTimeout(r, 300));
+        const vuelve = JSON.stringify(_advResult.national.map(p => [p.key, p.seats])) === antes;
+        return { error: null, vacio, ok, vuelve };
+      } finally { window.confirm = confirm0; }
+    });
+    if (esc.error) throw new Error(esc.error);
+    if (esc.vacio !== 0) throw new Error('el escenario por % no vacía los votos');
+    if (!esc.ok) throw new Error('un 28,8 % en el escenario no queda en 28,8 % con escaño');
+    if (!esc.vuelve) throw new Error('salir del escenario por % no devuelve el reparto original');
+    // Modo electoral: fijar, meter una línea de porcentajes y ver el reparto.
+    const elec = await page.evaluate(async () => {
+      const confirm0 = window.confirm; window.confirm = () => true;
+      try {
+        advSetMode('electoral');
+        elecFijar();
+        await new Promise(r => setTimeout(r, 300));
+        const d = elecDistritos().find(x => x.name === 'Madrid');
+        elecSeleccionar(d.id);
+        const r = elecPegarTabla('Madrid: PP 33,1 PSOE 28,8 VOX 14,2 SUMAR 12');
+        advRun();
+        await new Promise(r => setTimeout(r, 300));
+        const m = elecDistrito(d.id);
+        const mapaApagado = !_elec.mapaEnPantalla && !document.querySelector('.elec-mapa');
+        _elec.mapaEnPantalla = true; elecRender();
+        const mapaHueco = !!document.querySelector('#elec-mapa-hueco .elec-mapa-cuerpo');
+        _elec.mapaEnPantalla = false; elecRender();
+        const out = { mapaApagado, mapaHueco, error: null, hechas: r.hechas, escanos: m.results.reduce((s, p) => s + p.seats, 0), total: m.seats,
+          tarjeta: !!document.querySelector('.elec-tarjeta .elec-pct'), junts: elecPartidoPorTexto('JUNTS')?.key || '' };
+        // Partidos: modificar, eliminar (con sus datos) y volver con las siglas.
+        const vox = elecPartidoPorTexto('VOX').key;
+        elecRenombrar(vox, { name: 'Vox prueba' });
+        out.renombrado = elecPartidos().find(p => p.key === vox)?.name;
+        elecEliminarPartido(vox);
+        out.voxFuera = !_advEdits[d.id].pct[vox] && _elec.ocultos.includes(vox);
+        elecPartidoPorTexto('VOX');
+        out.voxVuelve = !_elec.ocultos.includes(vox);
+        // Bloques al pactómetro y Senado por clic, sin tocar el Congreso.
+        const pp = elecPartidoPorTexto('PP');
+        elecSetBloque(pp.key, 'right');
+        out.bloque = typeof pactBloques === 'undefined' || pactBloques.get(elecClaveBloque(pp)) === 'right';
+        const congreso = _advResult.national.map(p => p.seats).join();
+        _elec.camara = 'senado'; elecRender();
+        const prov = elecProvinciasSenado()[0];
+        for (let i = 0; i < 9; i++) elecSetSenadores(prov.id, pp.key, (elecSenadoresDe(prov.id)[pp.key] || 0) + 1);
+        out.senadoTope = elecSenadoresDe(prov.id)[pp.key] === elecAsientosSenado(prov);
+        out.congresoIgual = congreso === _advResult.national.map(p => p.seats).join();
+        _elec.camara = 'congreso';
+        for (const modal of ['partidos', 'escanos', 'filo', 'varias', 'pegar', 'instantaneas']) { _elecModal = modal; elecRender(); }
+        _elecVerBloques = true; _elecEditPartido = pp.key; _elecModal = 'partidos'; elecRender(); _elecVerBloques = false; _elecEditPartido = null;
+        _elecModal = null; _elec.proyeccion = true; elecRender(); _elec.proyeccion = false;
+        advPctSalir(); advSetMode('simple');
+        await new Promise(r => setTimeout(r, 300));
+        return out;
+      } finally { window.confirm = confirm0; }
+    });
+    if (elec.hechas !== 1 || !elec.tarjeta) throw new Error('el modo electoral no aplica la línea de porcentajes');
+    if (elec.escanos !== elec.total) throw new Error(`el modo electoral reparte ${elec.escanos} de ${elec.total} escaños en Madrid`);
+    if (!/JUNTS/.test(elec.junts)) throw new Error('las siglas «JUNTS» no encuentran a su partido');
+    if (!elec.mapaApagado || !elec.mapaHueco) throw new Error('el mapa en pantalla no viene apagado o no se coloca al encenderlo');
+    if (elec.renombrado !== 'Vox prueba') throw new Error('modificar un partido no cambia su nombre');
+    if (!elec.voxFuera || !elec.voxVuelve) throw new Error('eliminar un partido no quita sus datos o no vuelve con sus siglas');
+    if (!elec.bloque) throw new Error('el bloque puesto en el modo electoral no llega al pactómetro');
+    if (!elec.senadoTope || !elec.congresoIgual) throw new Error('el Senado rápido pasa de los escaños en juego o toca el Congreso');
   } else if (tab === 'map') {
     await page.waitForFunction(() => document.querySelectorAll('#mapa-lienzo svg path').length > 20, { timeout: 60000 });
   } else if (tab === 'systems') {

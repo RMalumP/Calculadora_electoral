@@ -71,7 +71,11 @@ function updateTotals() {
     const pctCell = tr.querySelector('.pct-display');
     // textContent y no innerHTML: pctBar devuelve texto, y esto se ejecuta
     // una vez por fila en cada repaso.
-    if (pctCell) pctCell.textContent = totalValid > 0 ? pctBar(v / totalValid * 100) : '—';
+    const txt = totalValid > 0 ? pctBar(v / totalValid * 100) : '—';
+    if (pctCell?.tagName === 'INPUT') {
+      // La casilla que se está escribiendo no se pisa.
+      if (document.activeElement !== pctCell) pctCell.value = v > 0 ? txt : '';
+    } else if (pctCell) pctCell.textContent = txt;
   });
 
   updateParticipation();

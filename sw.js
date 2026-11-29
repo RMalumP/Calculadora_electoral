@@ -1,7 +1,7 @@
 // Versión de la caché: súbela cuando cambie algo que deba reemplazarse sí o sí.
 // No hace falta tocar los ?v= de los scripts: el servidor de red va primero y la
 // caché se busca sin parámetros, así que una URL con o sin ?v= es el mismo archivo.
-const CACHE = 'calculadora-electoral-v20';
+const CACHE = 'calculadora-electoral-v22';
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const ASSETS = [
   './datos/generado/indice.js',
   './datos/generado/mapa/geometria.js',
   './css/advanced.css',
+  './css/electoral.css',
   './css/basica.css',
   './css/tema-oscuro.css',
   './css/components.css',
@@ -37,6 +38,7 @@ const ASSETS = [
   './js/advanced-popups.js',
   './js/advanced-territorial.js',
   './js/advanced-ui.js',
+  './js/advanced-electoral.js',
   './js/algorithms.js',
   './js/autosave.js',
   './js/calculator.js',

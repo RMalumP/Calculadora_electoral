@@ -24,6 +24,7 @@ registerTab('advanced', 'tab-content', String.raw`
           <div class="adv-mode" role="group" aria-label="Modo de la calculadora">
             <button type="button" class="adv-mode-btn" data-mode="simple">Sencillo</button>
             <button type="button" class="adv-mode-btn" data-mode="advanced">Avanzado</button>
+            <button type="button" class="adv-mode-btn" data-mode="electoral" title="Para la noche electoral: meter porcentajes provincia a provincia">Electoral</button>
           </div>
         </div>
       </div>
@@ -387,6 +388,8 @@ registerTab('advanced', 'tab-content', String.raw`
                 </button>
                 <small>Cambia los votos de cada candidatura y los escaños de cada circunscripción. Los cambios son sólo de esta sesión y se pueden deshacer.</small>
                 <button type="button" class="adv-mini-btn" id="adv-edit-reset" hidden>Restaurar originales</button>
+                <button type="button" class="adv-edit-btn adv-pct-toggle" id="adv-pct-toggle">% Escenario por porcentajes</button>
+                <small>Vacía los votos y te deja escribir el % de cada candidatura en cada circunscripción, como los da la tele. Cada % es sobre el total de votos válidos (el de la elección cargada, editable): lo que falte hasta 100 no reparte. No toca los datos originales ni la calculadora principal.</small>
                 <div class="adv-exc adv-only" data-mas data-exc-section="datos">
                   <button type="button" class="adv-exc-btn">
                     <span class="adv-exc-check" aria-hidden="true"></span>
@@ -424,7 +427,10 @@ registerTab('advanced', 'tab-content', String.raw`
           <span class="adv-edit-icon">✎</span>
           <span class="adv-edit-note" id="adv-edit-note"></span>
           <span class="adv-edit-badge" id="adv-edit-badge" hidden>0 cambios</span>
+          <button type="button" class="adv-mini-btn adv-pct-toggle" id="adv-pct-toggle-bar">% Escenario por porcentajes</button>
         </div>
+
+        <div id="elec-panel" class="elec-panel"></div>
 
         <div id="adv-status"></div>
         <div id="adv-summary"></div>

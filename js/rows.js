@@ -127,7 +127,7 @@ function _buildRow(name, votes, color, isOtros) {
     ${groupCell}
     <td>${nameCell}</td>
     <td style="padding:2px 4px"><input type="text" class="votes-input" placeholder="0" value="${votesFmt}" min="0" max="9000000000" ${isOtros ? 'data-otros-main="true"' : ''} oninput="formatVoteInput(this);updateTotalsPronto();updateSecondRoundIfActive();" onfocus="onVoteFocus(this)" onblur="onVoteBlur(this)"></td>
-    <td class="pct-cell pct-display">—</td>
+    <td class="pct-cell">${isOtros ? '<span class="pct-display">—</span>' : '<input type="text" inputmode="decimal" autocomplete="off" class="pct-input pct-display" placeholder="—" title="Escribe un porcentaje: los votos del partido se ajustan para que tenga ese % y los demás conservan los suyos" aria-label="Porcentaje de voto">'}</td>
     <td class="row-more-cell">${isOtros ? '' : '<button type="button" class="row-more-btn" onclick="toggleRowMore(this)" aria-expanded="false" title="Más opciones de la fila">⋯</button>'}</td>`;
 
   // Lógica especial para "Otros partidos"
@@ -191,6 +191,15 @@ function _buildRow(name, votes, color, isOtros) {
       updateOtrosDropdown();
     });
 
+    const pctInput = tr.querySelector('.pct-input');
+    pctInput.addEventListener('focus', () => {
+      pctInput.value = pctInput.value.replace('%', '').trim();
+      pctInput.select();
+    });
+    pctInput.addEventListener('change', () => aplicarPctFila(tr, pctInput.value));
+    pctInput.addEventListener('blur', () => updateTotals());
+    pctInput.addEventListener('keydown', e => { if (e.key === 'Enter') pctInput.blur(); });
+
     tr.querySelector('input[type=color]').addEventListener('input', updateSecondRoundIfActive);
 
     if (typeof siglasVisible !== 'undefined' && siglasVisible) {
@@ -207,6 +216,47 @@ function _buildRow(name, votes, color, isOtros) {
   }
 
   return tr;
+}
+
+/* ── Porcentaje editable ── */
+
+/**
+ * Votos que necesita un partido para tener `pct` % de los votos válidos si
+ * los demás (partidos y blancos) conservan los suyos: v / (v + resto) = pct.
+ * Devuelve null si no se puede (sin más votos que los suyos, o un 100 %).
+ */
+function votosParaPct(pct, resto) {
+  const p = Number(pct);
+  if (!Number.isFinite(p) || p < 0) return null;
+  if (p === 0) return 0;
+  if (!(resto > 0) || p >= 100) return null;
+  return Math.round(p * resto / (100 - p));
+}
+
+/** Lee «28,8», «28.8» o «28,8 %». */
+function leerPct(raw) {
+  const t = String(raw ?? '').replace('%', '').replace(/\s/g, '').replace(',', '.');
+  if (t === '') return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+function aplicarPctFila(tr, raw) {
+  const input = tr.querySelector('.votes-input');
+  const pct = leerPct(raw);
+  if (!input || pct == null) { updateTotals(); return; }
+  updateTotals();
+  const propios = parseVoteValue(input.value);
+  const resto = _realTotalValid - propios;
+  const votos = votosParaPct(pct, resto);
+  if (votos == null) { updateTotals(); return; }
+  input.value = votos > 0 ? formatVotes(Math.min(votos, 9000000000)) : '';
+  // El mismo camino que al escribir los votos a mano: totales, fila nueva al
+  // final, segunda vuelta, autoguardado…
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  updateTotals();
+  syncCensusAfterVotes();
+  updateSecondRoundIfActive();
 }
 
 /* ── Inserción de filas ── */

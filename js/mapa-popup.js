@@ -277,6 +277,11 @@ function mapaPopupBarra(partidos, partido) {
       '</select></span></label>';
   }
 
+  if (typeof elecActivo === 'function' && elecActivo() && typeof elecHtmlSelectCompara === 'function') {
+    html += '<label title="Elección con la que se comparan subidas, bajadas y vuelcos">Comparar con <span class="adv-select-wrap">' +
+      elecHtmlSelectCompara('data-mapa-popup="compara"') + '</span></label>';
+  }
+
   html += '<label class="mapa-popup-check"><input type="checkbox" data-mapa-popup="puntos"' +
           (MAPA_POPUP.puntos ? ' checked' : '') + '> Puntos de escaños</label>' +
           '</div>';
@@ -341,14 +346,19 @@ function mapaPopupFicha(porPieza, paleta) {
 
 /* ── Pintado de la ventana ──────────────────────────────────────── */
 
-function advPopupMapa(body) {
+/**
+ * Pinta el mapa en `body`: la ventana emergente o el hueco del modo electoral
+ * en la pantalla principal. Los dos comparten mandos (MAPA_POPUP).
+ * `repintar` se llama cuando termina de bajar la geometría.
+ */
+function mapaPintarEn(body, repintar) {
   if (!window.MAPA_ES) {
     body.innerHTML = '<p class="adv-popup-note">Cargando el mapa…</p>';
     // Los módulos del mapa no vienen en el arranque (js/carga-diferida.js).
     mapaCargarModulos().then(() => mapaCargar())
-      .then(() => { if (_advPopupKind === 'mapa') advPopupRender(); })
+      .then(() => repintar())
       .catch(() => {
-        if (_advPopupKind !== 'mapa') return;
+        if (!body.isConnected) return;
         body.innerHTML = '<p class="adv-empty">No se ha podido cargar la geometría del ' +
                          'mapa. Comprueba la conexión y vuelve a intentarlo.</p>';
       });
@@ -384,13 +394,28 @@ function advPopupMapa(body) {
     '</div>';
 }
 
+function advPopupMapa(body) {
+  mapaPintarEn(body, () => { if (_advPopupKind === 'mapa') advPopupRender(); });
+}
+
+/** Repinta todos los mapas a la vista: la ventana y el de la pantalla principal. */
+function mapaRepintarTodo() {
+  if (_advPopupKind === 'mapa') advPopupRender();
+  if (typeof elecMapaRepintar === 'function') elecMapaRepintar();
+}
+
+/** ¿El mando pertenece a un mapa de la avanzada que se esté viendo? */
+function mapaMandoActivo(el) {
+  return (_advPopupKind === 'mapa' && !!el.closest('#adv-popup-body, .adv-popup-dialog')) || !!el.closest('.elec-mapa');
+}
+
 /* ── Registro y mandos ──────────────────────────────────────────── */
 
 ADV_POPUPS.mapa = { title: 'Mapa de la simulación', render: advPopupMapa, picker: false };
 
 document.addEventListener('change', e => {
   const el = e.target.closest?.('[data-mapa-popup]');
-  if (!el || _advPopupKind !== 'mapa') return;
+  if (!el || !mapaMandoActivo(el)) return;
   const cual = el.dataset.mapaPopup;
   if (cual === 'puntos') MAPA_POPUP.puntos = el.checked;
   else if (cual === 'nivel') {
@@ -400,13 +425,14 @@ document.addEventListener('change', e => {
   }
   else if (cual === 'modo') MAPA_POPUP.modo = el.value;
   else if (cual === 'partido') MAPA_POPUP.partido = el.value;
-  advPopupRender();
+  else if (cual === 'compara') { elecSetComparaEleccion(el.value); return; }  // repinta al cargarla
+  mapaRepintarTodo();
 });
 
 document.addEventListener('click', e => {
   const el = e.target.closest?.('[data-mapa-popup-pieza]');
-  if (!el || _advPopupKind !== 'mapa') return;
+  if (!el || !mapaMandoActivo(el)) return;
   const codigo = el.dataset.mapaPopupPieza;
   MAPA_POPUP.pieza = (codigo === MAPA_POPUP.pieza) ? null : codigo;
-  advPopupRender();
+  mapaRepintarTodo();
 });

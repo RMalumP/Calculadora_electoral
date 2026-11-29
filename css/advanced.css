@@ -1731,3 +1731,63 @@ body.adv-popup-open { overflow: hidden; }
   .adv-osc-pct    { grid-area: pct; }
   .adv-osc-fila + .adv-osc-fila { border-top: 1px solid var(--border-light); padding-top: 7px; }
 }
+
+/* Escenario por porcentajes */
+.adv-edit-pct-wrap { display: inline-flex; align-items: center; gap: 2px; justify-content: flex-end; }
+.adv-edit-pct {
+  width: 58px;
+  max-width: 100%;
+  padding: 3px 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  font-family: 'Source Sans 3', sans-serif;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--text);
+}
+.adv-edit-pct:focus,
+.adv-edit-ref:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-pale);
+}
+.adv-edit-pct.changed {
+  border-color: var(--accent);
+  background: var(--accent-pale);
+  font-weight: 700;
+  color: var(--accent);
+}
+.adv-edit-ref-wrap { display: inline-flex; align-items: center; gap: 4px; }
+.adv-edit-ref {
+  width: 92px;
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  font-family: 'Source Sans 3', sans-serif;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--text);
+}
+.adv-pct-otros { font-weight: 400; color: var(--text-muted); }
+tr.adv-pct-excede td { color: #b3261e; }
+.adv-pct-toggle.active { border-color: var(--accent); color: var(--accent); }
+.adv-district-head input.adv-edit-ref { border: 1px solid var(--border); background: var(--surface); width: 96px; }
+/* En el móvil, con el escenario por %, la casilla del % tiene que verse sin
+   desplazar la tabla: fuera la columna de votos y las herramientas de fila. */
+@media (max-width: 700px) {
+  .adv-modo-pct table th:nth-child(2),
+  .adv-modo-pct table td:nth-child(2),
+  .adv-modo-pct table th:nth-child(5),
+  .adv-modo-pct table td:nth-child(5) { display: none; }
+  .adv-modo-pct .adv-party-cell { flex-wrap: wrap; row-gap: 2px; }
+  .adv-modo-pct .adv-blocked-tag { font-size: 0.62rem; }
+  .adv-modo-pct .adv-drag-handle,
+  .adv-modo-pct .adv-row-color { display: none; }
+  .adv-modo-pct table { min-width: 0; }
+  .adv-modo-pct .adv-edit-pct { width: 54px; font-size: 1rem; padding: 3px 4px; }
+  .adv-modo-pct .adv-pct-otros { display: block; }
+}

@@ -30,7 +30,7 @@ const SAVE_SKIP_SCRIPT = /(^|\/)(advanced-[\w-]+\.js|avanzada\.js|teoria\.js)(\?
 const SAVE_SKIP_MAPA = /(^|\/)(mapa[\w-]*\.js)(\?|$)/;
 
 /** Hojas de estilo que sólo usa la calculadora avanzada. */
-const SAVE_SKIP_STYLE = /(^|\/)advanced\.css(\?|$)/;
+const SAVE_SKIP_STYLE = /(^|\/)(advanced|electoral)\.css(\?|$)/;
 
 const SAVE_SKIP_STYLE_MAPA = /(^|\/)mapa\.css(\?|$)/;
 

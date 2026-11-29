@@ -153,12 +153,20 @@ const MAPA_SIM = (() => {
     acumulado.escanosTotal += (d.seats || 0) + (d.bonoSeats || 0);
     acumulado.piezas += 1;
     acumulado.distritos.push({ id: d.id, nombre: d.name });
+    // En el modo electoral las subidas y bajadas se miden contra la elección
+    // elegida en «Comparar con» (si no es la base, que ya trae realSeats).
+    // Las provincias aún sin datos no cuentan para comparar: si no, el total
+    // «real» sería el de todo el país frente a unas pocas provincias metidas.
+    const electoral = typeof elecActivo === 'function' && elecActivo();
+    const sinDatos = electoral && typeof elecTieneDatos === 'function' && !elecTieneDatos(d.id);
+    const ref = (electoral && !sinDatos && typeof elecReferenciaMapa === 'function') ? elecReferenciaMapa(d) : null;
+    if (ref) Object.entries(ref).forEach(([s, n]) => { if (n) acumulado.reales[s] = (acumulado.reales[s] || 0) + n; });
     (d.results || []).forEach(p => {
       const s = p.siglas || p.key;
       acumulado.votos[s] = (acumulado.votos[s] || 0) + (p.votes || 0);
       acumulado.candidaturas += p.votes || 0;
       if (p.seats) acumulado.escanos[s] = (acumulado.escanos[s] || 0) + p.seats;
-      if (p.realSeats) acumulado.reales[s] = (acumulado.reales[s] || 0) + p.realSeats;
+      if (!ref && !sinDatos && p.realSeats) acumulado.reales[s] = (acumulado.reales[s] || 0) + p.realSeats;
     });
   }
 

@@ -290,3 +290,25 @@ input.names-hidden-mode.names-has-value { color: #8b3131 !important; } /* rojo o
 thead tr th { --text-muted: var(--text-muted-head); }
 .adv-terr-table thead th,
 .adv-popup-table thead th { --text-muted: #6e6860; }
+
+/* Porcentaje editable de cada partido (calculadora) */
+.pct-cell .pct-input {
+  width: 100%;
+  min-width: 56px;
+  max-width: 78px;
+  padding: 3px 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  text-align: right;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.pct-cell .pct-input:hover { border-color: var(--border); }
+.pct-cell .pct-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+  color: var(--text);
+}
