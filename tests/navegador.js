@@ -176,7 +176,15 @@ async function usar(page, tab) {
         elecMapaCompara(ELEC_SIN_COMPARAR);
         const sinComparar = elecMapaSinComparar() && /Sin comparar/.test(elecHtmlSelectCompara('', true)) && !/Sin comparar/.test(elecHtmlSelectCompara(''));
         _elec.mapaSinComparar = false;
-        const out = { sinComparar, mapaApagado, mapaHueco, error: null, hechas: r.hechas, escanos: m.results.reduce((s, p) => s + p.seats, 0), total: m.seats,
+        // El panel también deja quitar la comparación (sin columna «Ant.»).
+        _elec.panelSinComparar = true; elecRender();
+        const panelSin = !document.querySelector('.elec-tarjeta th[title^="% en"]') && /Sin comparar/.test(document.querySelector('[data-accion="compara-eleccion"]').innerHTML);
+        _elec.panelSinComparar = false; elecRender();
+        // Pinchar una provincia en el mapa la abre abajo.
+        elecSeleccionarPorCodigo(elecDistritos().find(x => x.name === 'Sevilla').codigos[0]);
+        const mapaSel = elecDistrito(_elec.sel).name === 'Sevilla';
+        elecSeleccionar(d.id);
+        const out = { panelSin, mapaSel, sinComparar, mapaApagado, mapaHueco, error: null, hechas: r.hechas, escanos: m.results.reduce((s, p) => s + p.seats, 0), total: m.seats,
           tarjeta: !!document.querySelector('.elec-tarjeta .elec-pct'), junts: elecPartidoPorTexto('JUNTS')?.key || '' };
         // Partidos: modificar, eliminar (con sus datos) y volver con las siglas.
         const vox = elecPartidoPorTexto('VOX').key;
@@ -232,6 +240,8 @@ async function usar(page, tab) {
     if (!elec.voxFuera || !elec.voxVuelve) throw new Error('eliminar un partido no quita sus datos o no vuelve con sus siglas');
     if (!elec.bloque) throw new Error('el bloque puesto en el modo electoral no llega al pactómetro');
     if (!elec.senadoTope || !elec.congresoIgual) throw new Error('el Senado rápido pasa de los escaños en juego o toca el Congreso');
+    if (!elec.panelSin) throw new Error('el panel no deja quitar la comparación con otra elección');
+    if (!elec.mapaSel) throw new Error('pinchar una provincia en el mapa no la abre abajo');
     if (!elec.oficialSenado) throw new Error('los datos oficiales del Senado no suman las islas o no juntan la agrupación');
     if (!elec.oficialCongreso) throw new Error('los datos oficiales del Congreso no ponen el % y el escrutado de la provincia');
   } else if (tab === 'map') {

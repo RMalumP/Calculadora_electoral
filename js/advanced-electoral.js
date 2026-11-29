@@ -53,7 +53,9 @@ function elecEstadoVacio() {
     // el mapa también se puede abrir en su ventana con «🗺 Mapa».
     mapaEnPantalla: false,
     // El mapa sólo con el escrutinio, sin subidas, bajadas ni vuelcos.
-    mapaSinComparar: false
+    mapaSinComparar: false,
+    // Lo mismo en el panel (marcador y tarjeta): sin ▲▼ ni columna «Ant.».
+    panelSinComparar: false
   };
 }
 
@@ -82,8 +84,9 @@ function elecRecuperar(e) {
 
 /** Al cargar otra elección los datos de la noche dejan de valer. */
 function elecOlvidar() {
-  const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, oficial } = _elec;
-  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, oficial };
+  const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar, oficial } = _elec;
+  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar,
+            oficial: oficial ? { ...oficial, ultima: null } : undefined };
   _elecProyeccion = null;
   _elecRef = null;
 }
@@ -456,6 +459,14 @@ function elecSeleccionar(id, enfocarPrimera) {
   _elecNuevoPartido = null;
   if (enfocarPrimera) _elecFoco = { k: `pct|${id}|`, primera: true };
   elecRender();
+}
+
+/** Provincia pinchada en el mapa → la misma en la lista y la tarjeta. */
+function elecSeleccionarPorCodigo(codigo) {
+  if (!elecActivo() || !_elec.fijado || _elec.camara === 'senado') return;
+  const c = MAPA_NORM_CODIGO(codigo);
+  const d = elecDistritos().find(x => (x.codigos || []).some(k => MAPA_NORM_CODIGO(k) === c));
+  if (d && d.id !== _elec.sel) { _elecBusca = ''; elecSeleccionar(d.id); }
 }
 
 function elecSetEscrutado(id, raw) {
@@ -931,10 +942,10 @@ function elecAbrirMapa(btn) {
 }
 
 /** Desplegable «Comparar con» (lo usan el panel y la ventana del mapa). */
-/** `conNinguna`: el del mapa, que además deja quitar la comparación. */
-function elecHtmlSelectCompara(attr, conNinguna = false) {
+/** `conNinguna`: además deja quitar la comparación; `sin`: si está quitada. */
+function elecHtmlSelectCompara(attr, conNinguna = false, sin = _elec.mapaSinComparar) {
   const base = _advParties?.eleccion?.key;
-  const ninguna = conNinguna && _elec.mapaSinComparar;
+  const ninguna = conNinguna && sin;
   const actual = ninguna ? '' : (_elec.comparaEleccion || String(base || ''));
   return `<select ${attr} aria-label="Elección con la que comparar">${conNinguna
     ? `<option value="${ELEC_SIN_COMPARAR}"${ninguna ? ' selected' : ''}>Sin comparar (solo el escrutinio)</option>` : ''}${elecConvocatorias().map(e =>
@@ -1028,7 +1039,9 @@ function elecRecuperarFoco(panel) {
   // Un segundo repintado seguido (p. ej. por un «change» rezagado) no debe
   // dejar la casilla recién enfocada sin foco.
   if (!f && _elecUltimoFoco && Date.now() - _elecUltimoFoco.t < 400 && !panel.contains(document.activeElement)) {
-    f = { k: _elecUltimoFoco.k, select: true };
+    // En el buscador, el cursor al final: seleccionarlo todo haría que la
+    // siguiente letra borrase lo escrito.
+    f = _elecUltimoFoco.k === 'busca' ? { k: 'busca', fin: true } : { k: _elecUltimoFoco.k, select: true };
   }
   if (!f) return;
   _elecUltimoFoco = { k: f.primera ? null : f.k, t: Date.now() };
@@ -1039,8 +1052,11 @@ function elecRecuperarFoco(panel) {
   if (f.primera) _elecUltimoFoco = { k: el.dataset.k, t: Date.now() };
   el.focus({ preventScroll: !f.primera });
   if (f.primera || f.select) el.select?.();
-  else if (f.sel && el.setSelectionRange && el.type === 'text') {
-    try { el.setSelectionRange(f.sel[0], f.sel[1]); } catch (e) { /* no admite selección */ }
+  else if ((f.sel || f.fin) && el.setSelectionRange && (el.type === 'text' || el.type === 'search')) {
+    // Sin esto el buscador (type="search") dejaba el cursor al principio
+    // tras cada letra y escribía al revés: «mad» → «dam».
+    const fin = el.value.length;
+    try { el.setSelectionRange(f.fin ? fin : f.sel[0], f.fin ? fin : f.sel[1]); } catch (e) { /* no admite selección */ }
   }
 }
 
@@ -1082,7 +1098,7 @@ function elecHtmlSistema() {
   }
   return cab + `<div class="elec-tools" role="toolbar" aria-label="Herramientas de la noche electoral">
       <label class="elec-tool elec-compara" title="Elección con la que se comparan subidas y bajadas, en el panel y en el mapa">Comparar con
-        ${elecHtmlSelectCompara('data-accion="compara-eleccion"')}</label>
+        ${elecHtmlSelectCompara('data-accion="compara-eleccion"', true, _elec.panelSinComparar)}</label>
       <button type="button" class="elec-tool" data-accion="mapa" title="Mapa por provincias o comunidades, con puntos de escaños, en una ventana">🗺 Mapa</button>
       <label class="elec-tool elec-tool-check" title="Deja el mapa fijo en la pantalla, bajo el marcador">
         <input type="checkbox" data-accion="mapa-pantalla" ${_elec.mapaEnPantalla ? 'checked' : ''}> Mapa en pantalla
@@ -1118,17 +1134,25 @@ function elecHtmlMarcador() {
   const comp = _elec.compara ? _elec.instantaneas.find(s => s.id === _elec.compara) : null;
 
   const quitados = new Set(_elec.ocultos || []);
-  const filas = r.national.filter(p => p.seats > 0 || votos.get(p.key) || (ant.get(p.key) && !quitados.has(p.key))).sort((a, b) => b.seats - a.seats || (votos.get(b.key) || 0) - (votos.get(a.key) || 0));
+  const sinComp = !!_elec.panelSinComparar;
+  const filas = r.national.filter(p => p.seats > 0 || votos.get(p.key) || (!sinComp && ant.get(p.key) && !quitados.has(p.key))).sort((a, b) => b.seats - a.seats || (votos.get(b.key) || 0) - (votos.get(a.key) || 0));
   const proy = _elecProyeccion ? new Map(_elecProyeccion.national.map(p => [p.key, p.seats])) : null;
 
   const barra = filas.filter(p => p.seats > 0).map(p =>
     `<span class="elec-barra-seg" style="width:${p.seats / total * 100}%;background:${elecColor(p)}" title="${advEscape(p.siglas || p.name)}: ${p.seats}"></span>`).join('');
   const escrutados = conDatos.map(d => Number(_elec.escrutado[d.id]) || 0);
-  const mediaEsc = escrutados.length ? escrutados.reduce((a, b) => a + b, 0) / escrutados.length : 0;
+  // Media ponderada por el tamaño de cada provincia (votos válidos de la base):
+  // la media simple daba el mismo peso a Soria que a Madrid y salía de más,
+  // porque las pequeñas se escrutan antes. Con datos oficiales, su cifra.
+  const pesos = conDatos.map(d => Number(d.validVotes) || 1);
+  const sumaPesos = pesos.reduce((a, b) => a + b, 0);
+  const oficial = _elec.oficial?.ultima?.congreso;
+  const mediaEsc = oficial != null ? oficial
+    : sumaPesos ? escrutados.reduce((a, v, i) => a + v * pesos[i], 0) / sumaPesos : 0;
 
   return `<section class="elec-marcador" aria-label="Marcador">
     <div class="elec-marcador-cab">
-      <span><b>${conDatos.length}</b> de ${ds.length} con datos${escrutados.some(Boolean) ? ` · escrutado medio ${elecFmtPct(mediaEsc)} %` : ''}</span>
+      <span><b>${conDatos.length}</b> de ${ds.length} con datos${escrutados.some(Boolean) || oficial != null ? ` · ${oficial != null ? 'escrutado (oficial)' : 'escrutado'} ${elecFmtPct(mediaEsc)} %` : ''}</span>
       <span>Mayoría absoluta: <b>${may}</b>${comp ? ` · comparando con las <b>${advEscape(comp.hora)}</b> <button type="button" class="elec-link" data-accion="no-comparar">quitar</button>` : ''}</span>
     </div>
     <div class="elec-barra">${barra}<span class="elec-barra-may" style="left:${may / total * 100}%"></span></div>
@@ -1141,7 +1165,7 @@ function elecHtmlMarcador() {
           <span class="elec-chip-color" style="background:${elecColor(p)}"></span>
           <span class="elec-chip-sig">${advEscape(p.siglas || p.name)}</span>
           <span class="elec-chip-esc">${p.seats}</span>
-          ${elecDifHtml(dif)}
+          ${sinComp ? '' : elecDifHtml(dif)}
           ${comp ? `<span class="elec-chip-comp" title="Respecto a las ${advEscape(comp.hora)}">${difComp ? (difComp > 0 ? '+' : '') + difComp : '='}</span>` : ''}
           <span class="elec-chip-pct">${elecFmtPct(pv)} %</span>
           ${proy ? `<span class="elec-chip-proy" title="Con las ${_elecProyeccion.estimadas} provincias sin datos estimadas">≈${proy.get(p.key) || 0}</span>` : ''}
@@ -1149,7 +1173,7 @@ function elecHtmlMarcador() {
       }).join('') || '<p class="elec-nota">Todavía no hay porcentajes metidos.</p>'}
     </div>
     ${elecHtmlBloques(new Map(r.national.map(p => [p.key, p.seats])), total)}
-    <p class="elec-nota">▲▼ respecto a ${advEscape(elecTextoReferencia())} en las mismas provincias. % sobre las provincias con datos.${proy ? ' ≈ proyección con las provincias sin datos estimadas (no cambia los datos ni el mapa).' : ''}</p>
+    <p class="elec-nota">${sinComp ? '' : `▲▼ respecto a ${advEscape(elecTextoReferencia())} en las mismas provincias. `}% sobre las provincias con datos.${proy ? ' ≈ proyección con las provincias sin datos estimadas (no cambia los datos ni el mapa).' : ''}</p>
   </section>`;
 }
 
@@ -1215,7 +1239,8 @@ function elecHtmlCocientes(d, compacto) {
 function elecHtmlTarjeta(d) {
   if (!d) return '<section class="elec-tarjeta"><p class="elec-nota">No hay circunscripciones.</p></section>';
   const entry = _advEdits[d.id] || {};
-  const ant = elecRefDistrito(d);
+  const sinComp = !!_elec.panelSinComparar;
+  const ant = sinComp ? null : elecRefDistrito(d);
   const antSeats = ant ? ant.escanos : new Map();
   const antPct = k => ant ? ant.pct(k) : 0;
   const quitados = new Set(_elec.ocultos || []);
@@ -1238,10 +1263,10 @@ function elecHtmlTarjeta(d) {
       <td class="elec-t-pct">${editable ? `<input type="text" inputmode="decimal" autocomplete="off" class="elec-pct${v != null ? ' changed' : ''}"
             data-k="pct|${advEscape(d.id)}|${advEscape(p.key)}" data-id="${advEscape(d.id)}" data-party="${advEscape(p.key)}"
             value="${advFmtPctInput(v)}" placeholder="0" aria-label="% de ${advEscape(p.siglas || p.name)}">` : advPct(p.pct)}</td>
-      <td class="elec-t-ant">${ant ? elecFmtPct(antPct(p.key)) : ''}</td>
+      ${sinComp ? '' : `<td class="elec-t-ant">${ant ? elecFmtPct(antPct(p.key)) : ''}</td>`}
       <td class="elec-t-votos">${advNum(p.votes)}</td>
       <td class="elec-t-esc">${p.seats > 0 ? `<span class="adv-seat-badge" style="background:${colorLegibleParaBlanco(elecColor(p))}">${p.seats}</span>` : '—'}</td>
-      <td class="elec-t-dif">${ant ? elecDifHtml(dif) : ''}</td>
+      ${sinComp ? '' : `<td class="elec-t-dif">${ant ? elecDifHtml(dif) : ''}</td>`}
     </tr>`;
   };
 
@@ -1269,11 +1294,11 @@ function elecHtmlTarjeta(d) {
       <input type="text" class="elec-siglas" data-k="siglas|${advEscape(d.id)}" data-id="${advEscape(d.id)}" list="elec-siglas-lista" placeholder="+ Siglas" aria-label="Añadir partido por siglas" autocomplete="off">
       <datalist id="elec-siglas-lista">${lista}</datalist>
     </div>${nuevo}` : '<p class="elec-nota">Esta circunscripción está fuera de la edición (excepciones).</p>'}
-    <div class="elec-tabla-scroll"><table class="elec-tabla">
-      <thead><tr><th>Partido</th><th>%</th><th title="% en ${advEscape(elecTextoReferencia())}">Ant.</th><th>Votos</th><th>Esc.</th><th></th></tr></thead>
+    <div class="elec-tabla-scroll"><table class="elec-tabla${sinComp ? ' elec-tabla-sin' : ''}">
+      <thead><tr><th>Partido</th><th>%</th>${sinComp ? '' : `<th title="% en ${advEscape(elecTextoReferencia())}">Ant.</th>`}<th>Votos</th><th>Esc.</th>${sinComp ? '' : '<th></th>'}</tr></thead>
       <tbody>${visibles.map(fila).join('')}</tbody>
       <tfoot><tr class="${metido > 100.005 ? 'excede' : ''}"><td>Introducido · <span class="elec-otros">otros ${elecFmtPct(Math.max(0, 100 - metido))} % (no reparten)</span></td>
-        <td class="elec-t-pct">${elecFmtPct(metido)} %</td><td></td><td></td><td class="elec-t-esc">${asignados}/${seats}</td><td></td></tr></tfoot>
+        <td class="elec-t-pct">${elecFmtPct(metido)} %</td>${sinComp ? '' : '<td></td>'}<td></td><td class="elec-t-esc">${asignados}/${seats}</td>${sinComp ? '' : '<td></td>'}</tr></tfoot>
     </table></div>
     ${ocultos > 0 ? `<button type="button" class="elec-link" data-accion="ver-todos">▼ Ver ${ocultos} candidatura${ocultos === 1 ? '' : 's'} más</button>`
       : _elecVerTodos ? '<button type="button" class="elec-link" data-accion="ver-todos">▲ Ver menos</button>' : ''}
@@ -1541,7 +1566,10 @@ function elecInit() {
     else if (acc === 'escrutado') elecSetEscrutado(t.dataset.id, t.value);
     else if (acc === 'ref') advSetRef(t.dataset.id, t.value);
     else if (acc === 'sel-select') elecSeleccionar(t.value);
-    else if (acc === 'compara-eleccion') elecSetComparaEleccion(t.value);
+    else if (acc === 'compara-eleccion') {
+      _elec.panelSinComparar = t.value === ELEC_SIN_COMPARAR;
+      if (_elec.panelSinComparar) elecRender(); else elecSetComparaEleccion(t.value);
+    }
     else if (acc === 'sen-sel-select') { _elec.senadoSel = t.value; _elecVerTodos = false; elecRender(); }
     else if (acc === 'sen-num') elecSetSenadores(t.dataset.id, t.dataset.party, t.value);
     else if (acc === 'sen-asientos') {
@@ -1584,6 +1612,13 @@ function elecInit() {
         if (sig && sig !== id) { _elec.sel = sig; _elecVerTodos = false; _elecFoco = { k: `pct|${sig}|`, primera: true }; }
       }
       advSetPct(id, t.dataset.party, t.value);  // recalcula, repinta y recupera el foco
+      return;
+    }
+    if (t.classList.contains('elec-busca') && e.key === 'Enter') {
+      // Intro en el buscador abre la primera que coincide.
+      e.preventDefault();
+      const primera = panel.querySelector('.elec-items .elec-item');
+      if (primera) { _elecFoco = { k: 'busca', fin: true }; elecSeleccionar(primera.dataset.id); }
       return;
     }
     if (t.classList.contains('elec-linea') && e.key === 'Enter') {
