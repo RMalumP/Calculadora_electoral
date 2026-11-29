@@ -1172,6 +1172,7 @@ function elecHtmlSistema() {
       ${b('filo', 'Escaños en el filo', 'Últimos escaños más ajustados de todas las provincias')}
       ${b('varias', `Varias provincias${_elec.pins.length ? ` (${_elec.pins.length})` : ''}`, 'Cocientes de las provincias marcadas con chincheta, lado a lado')}
       ${b('pegar', 'Pegar tabla', 'Pegar los porcentajes de varias provincias de una vez')}
+      ${b('guardados', `💾 Guardar escrutinio${elecEscrutiniosGuardados().length ? ` (${elecEscrutiniosGuardados().length})` : ''}`, 'Guardar el escrutinio en este navegador y abrirlo en la calculadora avanzada')}
       ${b('instantaneas', `📸 Instantáneas${_elec.instantaneas.length ? ` (${_elec.instantaneas.length})` : ''}`, 'Guardar y comparar el reparto a distintas horas')}
       <button type="button" class="elec-tool" data-accion="exportar" title="Descargar el marcador como imagen">⬇ Imagen</button>
       <label class="elec-tool elec-tool-check" title="Estima las provincias sin datos con la tendencia de las que ya tienen. Sólo se ve en el marcador: no cambia los datos ni el mapa.">
@@ -1556,12 +1557,13 @@ function elecHtmlModal() {
   const titulos = {
     partidos: 'Partidos', escanos: 'Escaños por provincia', filo: 'Escaños en el filo',
     varias: 'Varias provincias', pegar: 'Pegar tabla', instantaneas: 'Instantáneas',
-    oficial: 'Datos oficiales'
+    oficial: 'Datos oficiales', guardados: 'Guardar escrutinio'
   };
   const cuerpo = {
     partidos: elecHtmlPartidos, escanos: elecHtmlEscanos, filo: elecHtmlFiloLista,
     varias: elecHtmlVarias, pegar: elecHtmlPegar, instantaneas: elecHtmlInstantaneas,
-    oficial: typeof elecHtmlOficial === 'function' ? elecHtmlOficial : null
+    oficial: typeof elecHtmlOficial === 'function' ? elecHtmlOficial : null,
+    guardados: elecHtmlGuardados
   }[_elecModal];
   if (!cuerpo) return '';
   return `<div class="elec-modal-velo" data-accion="cerrar-modal"></div>
@@ -1738,6 +1740,219 @@ function elecHtmlInstantaneas() {
       : '<p class="elec-nota">Guarda el reparto a distintas horas para ver cómo cambia. Al comparar, el marcador enseña la diferencia con esa hora.</p>'}`;
 }
 
+/* ── Escrutinios guardados (para la calculadora avanzada) ─── */
+
+// Cada escrutinio guardado es una elección completa con el formato de la base
+// local (datos/generado), así que la avanzada lo abre como una convocatoria
+// más de su ámbito: con todos sus sistemas, comparaciones y exportaciones.
+const ELEC_ESC_LS = 'ce-escrutinios-v1';
+const ELEC_ESC_MAX = 12;
+
+function elecEscrutiniosGuardados() {
+  try {
+    const xs = JSON.parse(localStorage.getItem(ELEC_ESC_LS) || '[]');
+    return Array.isArray(xs) ? xs.filter(x => x && x.id && Array.isArray(x.resultados)) : [];
+  } catch (e) { return []; }
+}
+
+function elecEscrutiniosEscribir(xs) {
+  // Si no cabe, se van quitando los más antiguos.
+  const lista = [...xs];
+  for (;;) {
+    try { localStorage.setItem(ELEC_ESC_LS, JSON.stringify(lista)); return lista.length; } catch (e) { /* lleno */ }
+    if (!lista.length) return 0;
+    lista.shift();
+  }
+}
+
+/** La avanzada ve el escrutinio como una convocatoria más de su ámbito. */
+function elecRegistrarEscrutinio(datos) {
+  if (!datos?.id || typeof ADV_ELECTIONS === 'undefined') return null;
+  (window.CE_DATOS_ELECCIONES = window.CE_DATOS_ELECCIONES || {})[datos.id] = datos;
+  const cfg = ADV_ELECTIONS.find(e => e.local && e.ambito === datos.pestana);
+  if (!cfg) return null;
+  if (!cfg.elecciones.some(e => e.id === datos.id)) {
+    cfg.elecciones.push({ id: datos.id, archivo: datos.id, pais: datos.pais, clase: datos.clase, tipo: datos.tipo,
+                          fecha: datos.fecha, fecha2: null, escrutinio: true });
+    cfg.elecciones.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))
+      || (a.escrutinio ? 1 : 0) - (b.escrutinio ? 1 : 0) || String(a.id).localeCompare(String(b.id)));
+  }
+  if (typeof _advCache !== 'undefined' && _advCache[cfg.key]) delete _advCache[cfg.key].index;
+  return cfg;
+}
+
+function elecOlvidarEscrutinio(id) {
+  elecEscrutiniosEscribir(elecEscrutiniosGuardados().filter(x => x.id !== id));
+  ADV_ELECTIONS.forEach(cfg => {
+    if (!cfg.local || !cfg.elecciones.some(e => e.id === id)) return;
+    cfg.elecciones = cfg.elecciones.filter(e => e.id !== id);
+    if (_advCache[cfg.key]) delete _advCache[cfg.key].index;
+  });
+}
+
+/** Escrutado global: el oficial, o la media ponderada por el tamaño de cada provincia. */
+function elecEscrutadoGlobal() {
+  const oficial = _elec.oficial?.ultima?.congreso;
+  if (oficial != null) return oficial;
+  const con = elecDistritos().filter(d => elecTieneDatos(d.id));
+  const peso = con.reduce((s, d) => s + (Number(d.validVotes) || 1), 0);
+  return peso ? con.reduce((s, d) => s + (Number(_elec.escrutado[d.id]) || 0) * (Number(d.validVotes) || 1), 0) / peso : null;
+}
+
+/**
+ * El escrutinio de ahora como elección de la base local. Los votos de cada
+ * partido son los que usa el modo electoral (el % de la provincia sobre sus
+ * votos válidos), así que la avanzada reparte exactamente lo mismo.
+ */
+function elecDatosEscrutinio() {
+  const base = window.CE_DATOS_ELECCIONES?.[_advParties?.eleccion?.key] || null;
+  const cfg = ADV_ELECTIONS.find(e => e.key === select('#adv-election')?.value);
+  const pestana = base?.pestana || cfg?.ambito;
+  if (!pestana) throw new Error('Esta elección no viene de la base local: no se puede guardar para la avanzada.');
+  const ahora = new Date();
+  const dos = n => String(n).padStart(2, '0');
+  const fecha = `${ahora.getFullYear()}-${dos(ahora.getMonth() + 1)}-${dos(ahora.getDate())}`;
+  const hora = `${dos(ahora.getHours())}:${dos(ahora.getMinutes())}`;
+  const escr = elecEscrutadoGlobal();
+  const tipoBase = base?.tipo || _advParties?.meta?.subtipo || 'Congreso';
+  const id = `ES-${tipoBase}-${fecha}-escrutinio-${hora.replace(':', '')}`;
+
+  const baseCirc = new Map((base?.circunscripciones || []).map(c => [MAPA_NORM_CODIGO(c.codigo), c]));
+  const circunscripciones = [], resultados = [], partidos = {};
+  elecDistritos().forEach(d => {
+    const cod = String((d.codigos || [])[0] ?? d.id);
+    const b = baseCirc.get(MAPA_NORM_CODIGO(cod)) || {};
+    const con = elecTieneDatos(d.id);
+    const validos = con ? Math.round(d.validVotes || 0) : 0;
+    const enPartidos = con ? d.results.reduce((s, p) => s + Math.round(p.votes || 0), 0) : 0;
+    const blanco = con ? Math.max(0, Math.min(b.votosBlanco || 0, validos - enPartidos)) : 0;
+    const nulos = con ? (b.votosNulos || 0) : 0;
+    const codigo = b.codigo ?? cod;
+    circunscripciones.push({
+      ...b, codigo, nombre: b.nombre || d.name, region: b.region || d.ccaaName || '', codigoRegion: b.codigoRegion || d.ccaaCode || '',
+      escanos: d.seats, votosValidos: validos, votosCandidaturas: enPartidos, votosBlanco: blanco, votosNulos: nulos,
+      votantesTotal: validos + nulos, escrutado: Number(_elec.escrutado[d.id]) || 0
+    });
+    if (!con) return;
+    d.results.forEach(p => {
+      const votos = Math.round(p.votes || 0);
+      if (!(votos > 0)) return;
+      const s = p.siglas || p.key;
+      resultados.push([codigo, 1, s, p.name || s, votos, p.seats || 0]);
+      if (!partidos[s]) partidos[s] = { nombre: p.name || s, color: elecColor(p) };
+    });
+  });
+
+  const porDefecto = { magnitud: 'Plurinominal', circBase: 'Provincia', prorrateo: 'Combinado', minimo: 2, formaVoto: '',
+    formula: 'dhondt', barreras: [{ ambito: 'Provincia', porcentaje: 3 }] };
+  const conDatos = elecDistritos().filter(d => elecTieneDatos(d.id)).length;
+  return {
+    ...porDefecto, ...(base || {}),
+    id, archivo: id, pestana, pais: base?.pais || 'España', clase: base?.clase || 'Generales',
+    tipo: `${tipoBase} · escrutinio ${hora}${escr != null ? ` (${elecFmtPct(escr)} %)` : ''}`,
+    fecha, fecha2: null, escanosTotales: null, escanosReales: null,
+    circunscripciones, resultados, partidos,
+    fuente: _elec.oficial?.ultima ? 'Web oficial de resultados (escrutinio provisional)' : 'Datos metidos en el modo electoral',
+    notas: `Guardado el ${fecha} a las ${hora} desde el modo electoral, con ${conDatos} de ${elecDistritos().length} circunscripciones con datos. ` +
+      'Votos: el % de cada provincia sobre sus votos válidos de la elección base; escaños «reales»: el reparto de ese momento.',
+    escrutinio: { hora, escrutado: escr, conDatos, guardado: ahora.toISOString() }
+  };
+}
+
+function elecGuardarEscrutinio(datos) {
+  datos = datos || elecDatosEscrutinio();
+  const xs = elecEscrutiniosGuardados().filter(x => x.id !== datos.id);
+  xs.push(datos);
+  while (xs.length > ELEC_ESC_MAX) xs.shift();
+  const n = elecEscrutiniosEscribir(xs);
+  elecRegistrarEscrutinio(datos);
+  elecAviso(n ? `Escrutinio de las ${datos.escrutinio?.hora || ''} guardado` : 'No cabe en el navegador: descarga el archivo para no perderlo');
+  return datos;
+}
+
+function elecEnlaceEscrutinio(id) {
+  const base = location.origin === 'null' ? location.href.split('#')[0] : location.origin + location.pathname;
+  return `${base}#avanzada&esc=${encodeURIComponent(id)}`;
+}
+
+/** En otra pestaña, para no tocar la noche electoral de esta. */
+function elecAbrirEscrutinio(id) {
+  const w = window.open(elecEnlaceEscrutinio(id), '_blank');
+  if (!w) elecAviso('El navegador ha bloqueado la pestaña nueva: permite las ventanas emergentes de esta página');
+}
+
+function elecDescargarEscrutinio(id) {
+  const datos = elecEscrutiniosGuardados().find(x => x.id === id);
+  if (!datos || typeof advExpDescargar !== 'function') return;
+  advExpDescargar(JSON.stringify(datos), `${id}.json`, 'application/json');
+}
+
+/** Un archivo descargado con «⬇ Archivo» se vuelve a guardar en este navegador. */
+function elecImportarEscrutinio(datos) {
+  if (!datos?.id || !Array.isArray(datos.resultados) || !Array.isArray(datos.circunscripciones)) throw new Error('No es un escrutinio guardado.');
+  elecGuardarEscrutinio(datos);
+  return `Escrutinio ${datos.tipo || datos.id} guardado: ábrelo en la avanzada desde «💾 Guardar escrutinio».`;
+}
+
+/* Al abrir la calculadora con #avanzada&esc=…: se carga ese escrutinio. */
+function elecEscrutinioDeUrl() {
+  const m = /[&?]esc=([^&]+)/.exec(location.hash);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+async function elecAbrirEscrutinioDeUrl() {
+  const id = elecEscrutinioDeUrl();
+  const datos = id && elecEscrutiniosGuardados().find(x => x.id === id);
+  if (!datos) {
+    if (typeof autoToast === 'function') autoToast('Ese escrutinio no está guardado en este navegador');
+    return advLoadElection(false);
+  }
+  const cfg = elecRegistrarEscrutinio(datos);
+  const sel = select('#adv-election');
+  if (sel && cfg) sel.value = cfg.key;
+  // El modo se elige sin recordarlo: la otra pestaña sigue en el electoral.
+  const modo = advStoreGet(ADV_MODE_KEY);
+  advSetMode('advanced');
+  if (modo) advStoreSet(ADV_MODE_KEY, modo);
+  await advLoadElection(false, id);
+  Object.entries(datos.partidos || {}).forEach(([s, x]) => { if (x?.color && !_advPartyColors[s]) _advPartyColors[s] = x.color; });
+  advRun();
+  if (typeof autoToast === 'function') autoToast(`Escrutinio de las ${datos.escrutinio?.hora || ''} abierto. Esta pestaña no guarda la sesión.`);
+}
+
+// Los guardados se ven en la avanzada desde el arranque.
+elecEscrutiniosGuardados().forEach(elecRegistrarEscrutinio);
+
+function elecHtmlGuardados() {
+  const xs = elecEscrutiniosGuardados().slice().reverse();
+  const reparto = x => {
+    const esc = {};
+    x.resultados.forEach(r => { if (r[5]) esc[r[2]] = (esc[r[2]] || 0) + r[5]; });
+    return Object.entries(esc).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([s, n]) => `${advEscape(s)} ${n}`).join(' · ');
+  };
+  return `<p class="elec-nota">Guarda el escrutinio de ahora en este navegador como una convocatoria más del Congreso. En la
+      calculadora avanzada se abre con todo: otros sistemas, barreras, comparaciones y exportar. Se abre en <b>otra pestaña</b>
+      para no tocar la noche electoral de esta.</p>
+    <div class="elec-fijar-botones">
+      <button type="button" class="elec-btn" data-accion="esc-guardar">💾 Guardar ahora</button>
+      <button type="button" class="elec-btn elec-btn-sec" data-accion="esc-guardar-abrir">Guardar y abrir en la avanzada ↗</button>
+    </div>
+    ${xs.length ? `<div class="elec-tabla-scroll"><table class="elec-tabla">
+      <thead><tr><th>Guardado</th><th>Escrutado</th><th>Reparto</th><th></th></tr></thead>
+      <tbody>${xs.map(x => `<tr>
+        <td><b>${advEscape(x.escrutinio?.hora || '')}</b> <span class="elec-nota">${advEscape(String(x.fecha || '').split('-').reverse().slice(0, 2).join('/'))}</span></td>
+        <td class="elec-t-votos">${x.escrutinio?.escrutado != null ? `${elecFmtPct(x.escrutinio.escrutado)} %` : '—'}</td>
+        <td>${reparto(x)}</td>
+        <td class="elec-inst-acc">
+          <button type="button" class="elec-link" data-accion="esc-abrir" data-esc="${advEscape(x.id)}">abrir en la avanzada ↗</button>
+          <button type="button" class="elec-link" data-accion="esc-descargar" data-esc="${advEscape(x.id)}" title="Descargar el archivo">⬇ archivo</button>
+          <button type="button" class="elec-link" data-accion="esc-borrar" data-esc="${advEscape(x.id)}" title="Borrar">✕</button></td>
+      </tr>`).join('')}</tbody></table></div>
+      <p class="elec-nota">Se guardan los ${ELEC_ESC_MAX} últimos. Para llevar uno a otro navegador, descarga el archivo y cárgalo allí en
+        «🛰 Datos oficiales» → archivos.</p>`
+      : '<p class="elec-nota">Todavía no hay ninguno guardado.</p>'}`;
+}
+
 /* ── Eventos (delegados en el panel) ───────────────────────── */
 
 function elecInit() {
@@ -1757,6 +1972,15 @@ function elecInit() {
       case 'ver-bloques': _elecVerBloques = !_elecVerBloques; elecRender(); break;
       case 'p-filtro': _elecPartidosFiltro = t.dataset.filtro; _elecEditPartido = null; elecRender(); break;
       case 'agregados': _elec.agregados = t.dataset.modo || null; elecRender(); break;
+      case 'esc-guardar': case 'esc-guardar-abrir':
+        try {
+          const datos = elecGuardarEscrutinio();
+          if (acc === 'esc-guardar-abrir') elecAbrirEscrutinio(datos.id);
+        } catch (err) { elecAviso(err.message); }
+        elecRender(); break;
+      case 'esc-abrir': elecAbrirEscrutinio(t.dataset.esc); break;
+      case 'esc-descargar': elecDescargarEscrutinio(t.dataset.esc); break;
+      case 'esc-borrar': elecOlvidarEscrutinio(t.dataset.esc); elecRender(); break;
       case 'agr-todos': _elecAgrTodos = !_elecAgrTodos; elecRender(); break;
       case 'marcador-todos': _elecMarcadorTodos = !_elecMarcadorTodos; elecRender(); break;
       case 'bloque': elecSetBloque(t.dataset.party, t.dataset.bloque); break;

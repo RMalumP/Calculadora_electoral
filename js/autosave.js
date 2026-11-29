@@ -138,6 +138,9 @@ async function autoRestoreAdvanced() {
 (function autoPrepare() {
   // Una copia guardada trae su propia sesión: manda sobre la del navegador.
   if (window.CE_SESION) return;
+  // Pestaña abierta para ver un escrutinio guardado: ni repone ni guarda, para
+  // no pisar la sesión de la noche electoral que sigue en la otra.
+  if (/[&?]esc=/.test(location.hash)) { _autoActive = false; return; }
   const s = autoRead();
   if (!s) { _autoActive = true; return; }
   window.CE_SESION = s.calc;
