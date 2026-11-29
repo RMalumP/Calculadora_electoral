@@ -28,6 +28,7 @@ let _elecVerTodos = false;       // la tarjeta enseña todas las candidaturas
 let _elecBusca = '';
 let _elecVerBloques = false;
 let _elecMarcadorTodos = false;
+let _elecAgrTodos = false;       // votos escrutados: todas las candidaturas
 let _elecPartidosFiltro = null;  // lista de partidos: 'congreso' | 'senado' | 'todos' (null = la cámara abierta)  // el marcador enseña también los que no tienen escaño
 let _elecEditPartido = null;   // clave del partido que se está modificando en la lista
 
@@ -94,7 +95,7 @@ function elecRecuperar(e) {
 function elecOlvidar() {
   const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar, juntos, oficial, agregados, agregadoCcaa } = _elec;
   _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar, juntos, agregados, agregadoCcaa,
-            oficial: oficial ? { ...oficial, ultima: null } : undefined };
+            oficial: oficial ? { ...oficial, ultima: null, real: null } : undefined };
   _elecProyeccion = null;
   _elecRef = null;
 }
@@ -1449,7 +1450,51 @@ function elecAgregar(ds) {
   return { conDatos: conDatos.length, provincias: ds.length, validos, total, escrutado: peso ? escr / peso : 0, lista, hayAnt: validosAnt > 0 };
 }
 
-function elecHtmlAgregado(nombre, ds, oficial) {
+/** Votos reales de la web oficial sumados en unas provincias (las que tienen el detalle). */
+function elecRealDe(ds) {
+  const prov = _elec.oficial?.real?.prov || {};
+  const con = ds.filter(d => prov[d.id]);
+  if (!con.length) return null;
+  const resumen = {}, partidos = {};
+  con.forEach(d => {
+    const r = prov[d.id];
+    Object.entries(r.resumen || {}).forEach(([k, v]) => { if (k !== 'participacion') resumen[k] = (resumen[k] || 0) + (Number(v) || 0); });
+    Object.entries(r.partidos || {}).forEach(([k, x]) => { const y = partidos[k] || (partidos[k] = { ...x, votos: 0 }); y.votos += x.votos; });
+  });
+  resumen.participacion = resumen.censo ? resumen.contados / resumen.censo * 100 : 0;
+  return { resumen, partidos, provincias: con.length };
+}
+
+/** Tabla absoluta: votos escrutados de verdad, blancos, nulos y participación. */
+function elecHtmlVotosReales(real, total) {
+  if (!real) return '';
+  const r = real.resumen || {};
+  const metas = new Map(elecPartidos().map(p => [p.key, p]));
+  const filas = Object.entries(real.partidos || {}).map(([k, x]) => {
+    const m = metas.get(k);
+    return { siglas: m ? (m.siglas || m.name) : x.siglas, name: m?.name || '', color: m ? elecColor(m) : (x.color || '#999'), votos: x.votos };
+  }).sort((a, b) => b.votos - a.votos);
+  const validos = r.validos || filas.reduce((s, f) => s + f.votos, 0) + (r.blancos || 0);
+  const pct = n => validos ? `${elecFmtPct(n / validos * 100)} %` : '';
+  const ver = _elecAgrTodos ? filas : filas.slice(0, 10);
+  const dato = (t, v, extra = '') => `<div><dt>${t}</dt><dd>${v}${extra ? ` <small>${extra}</small>` : ''}</dd></div>`;
+  return `<div class="elec-agr-real">
+    <h4 class="elec-sub">Votos escrutados (oficial)${real.provincias != null && real.provincias < total ? ` · ${real.provincias} de ${total} provincias` : ''}</h4>
+    <dl class="elec-agr-resumen">
+      ${dato('Votantes', advNum(r.contados))}${dato('Participación', `${elecFmtPct(r.participacion)} %`)}
+      ${dato('Válidos', advNum(r.validos))}${dato('Blancos', advNum(r.blancos), pct(r.blancos))}
+      ${dato('Nulos', advNum(r.nulos))}${dato('Abstención', advNum(r.abstencion))}
+    </dl>
+    <div class="elec-tabla-scroll"><table class="elec-tabla elec-agr-votos">
+      <thead><tr><th>Partido</th><th>Votos</th><th>% válidos</th></tr></thead>
+      <tbody>${ver.map(f => `<tr><td class="elec-t-part" title="${advEscape(f.name)}"><span class="elec-sw" style="background:${f.color}"></span><b>${advEscape(f.siglas)}</b></td>
+        <td>${advNum(f.votos)}</td><td>${pct(f.votos)}</td></tr>`).join('')}</tbody>
+    </table></div>
+    ${filas.length > 10 ? `<button type="button" class="elec-link" data-accion="agr-todos">${_elecAgrTodos ? '▲ Ver menos' : `▼ Ver las ${filas.length} candidaturas`}</button>` : ''}
+  </div>`;
+}
+
+function elecHtmlAgregado(nombre, ds, oficial, real) {
   const a = elecAgregar(ds);
   const sinComp = !!_elec.panelSinComparar;
   const ant = !sinComp && a.hayAnt;
@@ -1470,11 +1515,12 @@ function elecHtmlAgregado(nombre, ds, oficial) {
     <div class="elec-agr-tit"><b>${advEscape(nombre)}</b>
       <span class="elec-nota">${a.conDatos} de ${a.provincias} provincia${a.provincias === 1 ? '' : 's'} con datos${escr ? ` · escrutado${oficial != null ? ' (oficial)' : ''} ${elecFmtPct(escr)} %` : ''} · ${a.total} escaños</span></div>
     ${a.conDatos ? `<div class="elec-tabla-scroll"><table class="elec-tabla${sinComp ? ' elec-tabla-sin' : ''}">
-      <thead><tr><th>Partido</th><th>%</th>${sinComp ? '' : `<th title="% en ${advEscape(elecTextoReferencia())}, en las mismas provincias">Ant.</th>`}<th>Votos</th><th>Esc.</th>${sinComp ? '' : '<th></th>'}</tr></thead>
+      <thead><tr><th>Partido</th><th>%</th>${sinComp ? '' : `<th title="% en ${advEscape(elecTextoReferencia())}, en las mismas provincias">Ant.</th>`}<th title="Estimados: el % de cada provincia sobre sus votos válidos de la base. Los contados de verdad, en «Votos escrutados».">Votos est.</th><th>Esc.</th>${sinComp ? '' : '<th></th>'}</tr></thead>
       <tbody>${visibles.map(fila).join('')}</tbody>
       <tfoot><tr><td>Votos válidos ${advNum(a.validos)} · <span class="elec-otros">otros ${elecFmtPct(otros)} %</span></td>
         <td></td>${sinComp ? '' : '<td></td>'}<td></td><td class="elec-t-esc">${asignados}/${a.total}</td>${sinComp ? '' : '<td></td>'}</tr></tfoot>
     </table></div>` : '<p class="elec-nota">Todavía no hay datos en sus provincias.</p>'}
+    ${elecHtmlVotosReales(real, a.provincias)}
   </div>`;
 }
 
@@ -1497,8 +1543,8 @@ function elecHtmlAgregados() {
       <button type="button" class="elec-link" data-accion="agregados" data-modo="" title="Quitar este cuadro">Ocultar</button>
     </div>
     <div class="elec-agr-cuerpo${modo === 'ambos' ? ' dos' : ''}">
-      ${verCcaa ? elecHtmlAgregado(ccaa, ds.filter(d => d.ccaaName === ccaa)) : ''}
-      ${verNac ? elecHtmlAgregado('Total nacional', ds, _elec.oficial?.ultima?.congreso) : ''}
+      ${verCcaa ? elecHtmlAgregado(ccaa, ds.filter(d => d.ccaaName === ccaa), null, elecRealDe(ds.filter(d => d.ccaaName === ccaa))) : ''}
+      ${verNac ? elecHtmlAgregado('Total nacional', ds, _elec.oficial?.ultima?.congreso, _elec.oficial?.real?.nacional || elecRealDe(ds)) : ''}
     </div>
   </section>`;
 }
@@ -1711,6 +1757,7 @@ function elecInit() {
       case 'ver-bloques': _elecVerBloques = !_elecVerBloques; elecRender(); break;
       case 'p-filtro': _elecPartidosFiltro = t.dataset.filtro; _elecEditPartido = null; elecRender(); break;
       case 'agregados': _elec.agregados = t.dataset.modo || null; elecRender(); break;
+      case 'agr-todos': _elecAgrTodos = !_elecAgrTodos; elecRender(); break;
       case 'marcador-todos': _elecMarcadorTodos = !_elecMarcadorTodos; elecRender(); break;
       case 'bloque': elecSetBloque(t.dataset.party, t.dataset.bloque); break;
       case 'sen-sel': _elec.senadoSel = id; _elecVerTodos = false; elecRender(); break;
