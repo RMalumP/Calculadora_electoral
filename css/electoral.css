@@ -355,3 +355,22 @@ input.elec-pct.changed { border-color: var(--accent); background: var(--accent-p
   .elec-mapa .mapa-popup-cuerpo { grid-template-columns: minmax(0, 1fr); }
   .elec-mapa .mapa-svg { max-height: 340px; }
 }
+
+/* ── Datos oficiales ─────────────────────────────────────── */
+.elec-oficial-estado { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.8rem; margin: 8px 0; color: var(--text-muted); }
+.elec-oficial-estado .ok { color: var(--accent); font-weight: 600; }
+.elec-oficial-estado .falta { color: var(--danger-text); font-weight: 600; }
+.elec-oficial-avisos {
+  margin: 6px 0 10px; padding: 8px 10px 8px 26px; font-size: 0.78rem; line-height: 1.45;
+  background: var(--row-alt); border-left: 3px solid var(--accent); border-radius: var(--radius);
+}
+.elec-oficial-tit { margin: 14px 0 4px; font-size: 0.82rem; color: var(--accent); }
+.elec-oficial-pasos { margin: 4px 0 6px; padding-left: 20px; font-size: 0.8rem; line-height: 1.5; }
+.elec-oficial-pasos li { margin: 6px 0; }
+.elec-oficial-puente {
+  display: inline-block; margin-left: 4px; padding: 4px 10px; border-radius: 999px; cursor: grab;
+  border: 1px dashed var(--accent); color: var(--accent); background: var(--accent-pale);
+  font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.elec-oficial-archivo { display: block; margin: 6px 0; font-size: 0.78rem; max-width: 100%; }
+.elec-oficial-pegar { margin: 4px 0 6px; }

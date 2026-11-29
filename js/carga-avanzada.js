@@ -21,6 +21,8 @@ const ADV_MODULOS = [
   'js/advanced-popups.js',
   // El modo «Electoral»: usa las funciones de advanced-ui.js y advanced-popups.js.
   'js/advanced-electoral.js',
+  // Datos oficiales de la noche: usa las funciones de advanced-electoral.js.
+  'js/advanced-oficial.js',
   // Se registra en ADV_POPUPS, así que va después de advanced-popups.js.
   'js/mapa-popup.js',
   'js/advanced-territorial.js',
