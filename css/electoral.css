@@ -99,6 +99,7 @@
 .elec-barra-seg:first-child { border-radius: 3px 0 0 3px; }
 .elec-barra-may { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); transform: translateX(-1px); }
 .elec-marcador-filas { display: flex; flex-wrap: wrap; gap: 6px; }
+.elec-marcador-mas { align-self: center; font-size: 0.76rem; }
 .elec-chip {
   display: inline-flex; align-items: center; gap: 6px;
   border: 1px solid var(--border-light, var(--border)); border-radius: var(--radius);

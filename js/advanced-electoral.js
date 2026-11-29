@@ -27,6 +27,7 @@ let _elecNuevoPartido = null;    // siglas pendientes de dar de alta en la tarje
 let _elecVerTodos = false;       // la tarjeta enseña todas las candidaturas
 let _elecBusca = '';
 let _elecVerBloques = false;
+let _elecMarcadorTodos = false;  // el marcador enseña también los que no tienen escaño
 let _elecEditPartido = null;   // clave del partido que se está modificando en la lista
 
 function elecEstadoVacio() {
@@ -1171,6 +1172,10 @@ function elecHtmlMarcador() {
   const sinComp = !!_elec.panelSinComparar;
   const filas = r.national.filter(p => p.seats > 0 || votos.get(p.key) || (!sinComp && ant.get(p.key) && !quitados.has(p.key))).sort((a, b) => b.seats - a.seats || (votos.get(b.key) || 0) - (votos.get(a.key) || 0));
   const proy = _elecProyeccion ? new Map(_elecProyeccion.national.map(p => [p.key, p.seats])) : null;
+  // De serie sólo los que tienen escaño (o lo tendrían en la proyección).
+  const conEscano = filas.filter(p => p.seats > 0 || proy?.get(p.key) > 0);
+  const sinEscano = filas.length - conEscano.length;
+  const chips = _elecMarcadorTodos ? filas : conEscano;
 
   const barra = filas.filter(p => p.seats > 0).map(p =>
     `<span class="elec-barra-seg" style="width:${p.seats / total * 100}%;background:${elecColor(p)}" title="${advEscape(p.siglas || p.name)}: ${p.seats}"></span>`).join('');
@@ -1191,7 +1196,7 @@ function elecHtmlMarcador() {
     </div>
     <div class="elec-barra">${barra}<span class="elec-barra-may" style="left:${may / total * 100}%"></span></div>
     <div class="elec-marcador-filas">
-      ${filas.map(p => {
+      ${chips.map(p => {
         const dif = p.seats - (ant.get(p.key) || 0);
         const difComp = comp ? p.seats - (comp.escanos[p.key] || 0) : null;
         const pv = validos ? (votos.get(p.key) || 0) / validos * 100 : 0;
@@ -1205,6 +1210,8 @@ function elecHtmlMarcador() {
           ${proy ? `<span class="elec-chip-proy" title="Con las ${_elecProyeccion.estimadas} provincias sin datos estimadas">≈${proy.get(p.key) || 0}</span>` : ''}
         </div>`;
       }).join('') || '<p class="elec-nota">Todavía no hay porcentajes metidos.</p>'}
+      ${sinEscano ? `<button type="button" class="elec-link elec-marcador-mas" data-accion="marcador-todos">${_elecMarcadorTodos
+        ? '▲ Sólo los que tienen escaño' : `▼ ${sinEscano} sin escaño`}</button>` : ''}
     </div>
     ${elecHtmlBloques(new Map(r.national.map(p => [p.key, p.seats])), total)}
     <p class="elec-nota">${sinComp ? '' : `▲▼ respecto a ${advEscape(elecTextoReferencia())} en las mismas provincias. `}% sobre las provincias con datos.${proy ? ' ≈ proyección con las provincias sin datos estimadas (no cambia los datos ni el mapa).' : ''}</p>
@@ -1523,6 +1530,7 @@ function elecInit() {
       case 'camara': _elec.camara = t.dataset.camara === 'senado' ? 'senado' : 'congreso'; _elecModal = null; _elecVerTodos = false; elecRender(); break;
       case 'mapa': elecAbrirMapa(t); break;
       case 'ver-bloques': _elecVerBloques = !_elecVerBloques; elecRender(); break;
+      case 'marcador-todos': _elecMarcadorTodos = !_elecMarcadorTodos; elecRender(); break;
       case 'bloque': elecSetBloque(t.dataset.party, t.dataset.bloque); break;
       case 'sen-sel': _elec.senadoSel = id; _elecVerTodos = false; elecRender(); break;
       case 'sen-prev': case 'sen-next': {
