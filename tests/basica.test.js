@@ -31,6 +31,11 @@ test('basica.css y basica-ui.js están enlazados y en la caché sin conexión', 
   }
 });
 
+test('la versión que se ve junto al subtítulo es la de la caché sin conexión', () => {
+  const v = leer('sw.js').match(/calculadora-electoral-(v\d+)/)[1];
+  assert.match(leer('index.html'), new RegExp(`class="app-version"[^>]*>${v}<`), `index.html no muestra ${v}`);
+});
+
 test('el resumen de parámetros refleja bono y compensación', () => {
   const els = {
     'bonus-sum': { textContent: '', classList: { toggle() {} } },

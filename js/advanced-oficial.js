@@ -164,15 +164,22 @@ function oficialAplicarSenado(json, partidos) {
  * reescribe una provincia si la fila trae todas sus candidaturas (pedida
  * sola) o si aún no tenía datos; si sólo vienen las primeras, se avisa.
  */
-function oficialAplicarCongreso(json, partidos) {
+function oficialAplicarCongreso(json, partidos, lote) {
   let hechas = 0, parciales = 0;
+  const est = oficialEstado();
+  if (!est.completas) est.completas = {};
   oficialFilas(json).forEach(f => {
     if (!f.partidos.some(p => p.pct > 0)) return;
     const cod = MAPA_NORM_CODIGO(f.codigo);
     const d = elecDistritos().find(x => (x.codigos || []).some(c => MAPA_NORM_CODIGO(c) === cod));
     const entry = d && _advEdits[d.id];
     if (!entry || !entry.vacio) return;
-    if (!f.completo) parciales++;
+    // La fila de España (sólo con los que sacan escaño) no pisa una provincia
+    // que ya tiene todas sus candidaturas con el mismo escrutado o más.
+    if (!f.completo && est.completas[d.id] != null && est.completas[d.id] >= f.escrutado) { lote?.dists.add(d.id); return; }
+    if (f.completo) { est.completas[d.id] = f.escrutado; lote?.completas.add(d.id); }
+    else { delete est.completas[d.id]; parciales++; lote?.completas.delete(d.id); }
+    lote?.dists.add(d.id);
     entry.pct = {};
     f.partidos.forEach(p => {
       const info = partidos?.get(p.codigo);
@@ -189,8 +196,12 @@ function oficialAplicarCongreso(json, partidos) {
   return { hechas, parciales };
 }
 
-/** Aplica cualquier JSON oficial. Devuelve un texto para el aviso. */
-function oficialAplicar(json) {
+/**
+ * Aplica cualquier JSON oficial. Devuelve un texto para el aviso. Con `lote`
+ * (varios a la vez) el Congreso no recalcula ni avisa uno a uno: lo hace
+ * oficialAplicarVarios al final.
+ */
+function oficialAplicar(json, lote) {
   const tipo = oficialTipo(json);
   if (tipo === 'partidos') {
     const p = oficialCargarPartidos(json);
@@ -203,22 +214,33 @@ function oficialAplicar(json) {
   const est = oficialEstado();
   const fecha = json.scope?.escrutinio?.fecha?.pro || '';
   const nac = _ofPro(json.scope?.escrutinio?.porcCensoNocheEscrutado) || _ofPro(json.scope?.escrutinio?.porcMesasEscrutadas);
+  // El escrutado de España sólo lo da el ámbito nacional, no el de una provincia.
+  const nacional = !json.scope || Number(json.scope.nivel) === 1;
   let txt;
   if (eleccion === 3) {
     const n = oficialAplicarSenado(json, partidos[3]);
     txt = `Senado: ${n} provincias actualizadas.`;
-    elecRender();
+    if (!lote) elecRender();
   } else {
     if (!_elec.fijado) throw new Error('Fija antes el sistema del modo electoral.');
-    const r = oficialAplicarCongreso(json, partidos[eleccion] || partidos[2]);
-    txt = `Congreso: ${r.hechas} circunscripciones actualizadas.` +
-      (r.parciales ? ' La vista de España trae sólo las candidaturas con escaño de cada provincia: el reparto es el oficial, pero el filo no ve a las demás.' : '');
-    advRun();
+    const propio = lote || oficialLoteNuevo();
+    oficialAplicarCongreso(json, partidos[eleccion] || partidos[2], propio);
+    propio.congreso = true;
+    txt = lote ? null : oficialTextoCongreso(propio);
+    if (!lote) advRun();
   }
   // Escrutado de cada cámara por separado: avanzan a ritmos distintos.
   est.ultima = { ...(est.ultima || {}), hora: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-                 fecha, [eleccion === 3 ? 'senado' : 'congreso']: nac, texto: txt };
+                 ...(nacional ? { fecha, [eleccion === 3 ? 'senado' : 'congreso']: nac } : {}) };
   return txt;
+}
+
+const oficialLoteNuevo = () => ({ dists: new Set(), completas: new Set(), congreso: false });
+
+function oficialTextoCongreso(lote) {
+  const n = lote.dists.size, c = lote.completas.size;
+  return `Congreso: ${n} circunscripcion${n === 1 ? '' : 'es'} con datos, ${c} con todas sus candidaturas.` +
+    (c < n ? ' En las demás sólo vienen las que sacan escaño (vista de España): el reparto es el oficial, pero el filo no ve al resto.' : '');
 }
 
 /* ── Puente con la web oficial ─────────────────────────────── */
@@ -237,13 +259,29 @@ function oficialAplicar(json) {
 const OFICIAL_ORIGEN = 'https://resultados.29neleccionesgenerales.es';
 const OFICIAL_WEB = OFICIAL_ORIGEN + '/escrutinio/congreso';
 
+/**
+ * Código del marcador. Cada minuto pide la lista de partidos, España (con una
+ * fila por provincia) y el Senado; y además, una a una, las provincias cuyo
+ * escrutado ha cambiado desde la vez anterior, que traen todas sus
+ * candidaturas (la vista de España sólo trae las que sacan escaño). De cada
+ * provincia se manda sólo su `scope`, sin los municipios.
+ */
 function oficialCodigoPuente() {
-  const urls = [OFICIAL_PARTIDOS_URL, OFICIAL_CONGRESO_URL, OFICIAL_SENADO_URL].map(u => u.replace(OFICIAL_ORIGEN, ''));
+  const sin = u => u.replace(OFICIAL_ORIGEN, '');
+  const prov = sin(OFICIAL_BASE) + 'scope/data/getScopeDataTopPartidosGanadores/';
   return `(()=>{const w=window.opener;if(!w||w.closed){alert('Abre esta web con el botón «Abrir la web oficial» de la calculadora.');return}` +
-    `if(window.__puente29n)clearInterval(window.__puente29n);const U=${JSON.stringify(urls)};` +
-    `const ir=async()=>{try{const j=await Promise.all(U.map(u=>fetch(u,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})));` +
-    `w.postMessage({puente29n:1,jsons:j},'*');document.title='✓ Puente '+new Date().toLocaleTimeString()}` +
-    `catch(e){document.title='✕ Puente: '+e.message}};ir();window.__puente29n=setInterval(ir,60000)})()`;
+    `if(window.__puente29n)clearInterval(window.__puente29n);` +
+    `const P=${JSON.stringify(sin(OFICIAL_PARTIDOS_URL))},N=${JSON.stringify(sin(OFICIAL_CONGRESO_URL))},S=${JSON.stringify(sin(OFICIAL_SENADO_URL))},C=${JSON.stringify(prov)};` +
+    `const ya={};let suf='30',ocupado=false;` +
+    `const get=u=>fetch(u,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});` +
+    `const ok=j=>j&&j.scope&&j.scope.escrutinio&&(j.scope.escrutinio.partidos||[]).length;` +
+    `const prov=async id=>{if(suf==='30'){try{const j=await get(C+id+'/1/2/1/1/30');if(ok(j))return j}catch(e){}suf='90'}return get(C+id+'/1/2/1/1/'+suf)};` +
+    `const ir=async()=>{if(ocupado)return;ocupado=true;try{const[p,n,s]=await Promise.all([get(P),get(N),get(S)]);const out=[p,n,s];let k=0;` +
+    `for(const m of n.mapa||[]){const e=m.escrutinio||{},id=m.id&&m.id.scopeId,v=JSON.stringify(e.porcCensoNocheEscrutado);` +
+    `if(!id||!(e.partidos||[]).length||ya[id]===v)continue;document.title='… Puente: '+(m.nombre||id);` +
+    `try{const j=await prov(id);if(ok(j)){out.push({scope:j.scope});ya[id]=v;k++}}catch(e){}}` +
+    `w.postMessage({puente29n:1,jsons:out},'*');document.title='✓ Puente '+new Date().toLocaleTimeString()+(k?' · '+k+' prov.':'')}` +
+    `catch(e){document.title='✕ Puente: '+e.message}finally{ocupado=false}};ir();window.__puente29n=setInterval(ir,60000)})()`;
 }
 
 function oficialAbrirWeb() {
@@ -291,7 +329,9 @@ function oficialAplicarVarios(jsons) {
   const est = oficialEstado();
   const avisos = [];
   jsons.sort((a, b) => (oficialTipo(a) === 'partidos' ? -1 : 0) - (oficialTipo(b) === 'partidos' ? -1 : 0));
-  jsons.forEach(j => { try { avisos.push(oficialAplicar(j)); } catch (e) { avisos.push(e.message); } });
+  const lote = oficialLoteNuevo();
+  jsons.forEach(j => { try { const t = oficialAplicar(j, lote); if (t) avisos.push(t); } catch (e) { if (!avisos.includes(e.message)) avisos.push(e.message); } });
+  if (lote.congreso) { avisos.push(oficialTextoCongreso(lote)); advRun(); }
   est.avisos = avisos;
   elecRender();
 }
