@@ -2636,6 +2636,12 @@ function advInit() {
 /** Carga perezosa: sólo se descargan los datos al abrir la pestaña. */
 function advEnsureLoaded() {
   if (!_advLoaded && !_advLoading) {
+    // Un enlace a un escrutinio guardado (modo electoral) lo abre, sin sesión.
+    if (typeof elecEscrutinioDeUrl === 'function' && elecEscrutinioDeUrl()) {
+      window.CE_ADV_PENDIENTE = null;
+      elecAbrirEscrutinioDeUrl();
+      return;
+    }
     // Si el navegador guardaba una sesión de esta pestaña, se repone en cuanto
     // llegan los datos (autosave.js).
     advLoadElection(false).then(async () => {

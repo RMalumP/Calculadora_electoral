@@ -145,7 +145,9 @@ function _advEntradaLocal(e) {
   return {
     key: e.id, eid: e.id,
     anio: anio || '', mes: mes ? String(parseInt(mes, 10)) : '', dia: dia ? String(parseInt(dia, 10)) : '',
-    pais: e.pais || '', familia: e.clase || '', tipoEleccion: e.tipo || ''
+    pais: e.pais || '', familia: e.clase || '', tipoEleccion: e.tipo || '',
+    // Escrutinio guardado desde el modo electoral: nunca es la de por defecto.
+    escrutinio: !!e.escrutinio
   };
 }
 
@@ -922,7 +924,8 @@ async function advGetElectionData(electionKey, eleccionKey) {
   const { elecciones, layout } = await advGetElectionIndex(cfg.key);
 
   if (cfg.local) {
-    const elegida = elecciones.find(e => e.key === eleccionKey) || elecciones[elecciones.length - 1];
+    const elegida = elecciones.find(e => e.key === eleccionKey)
+      || [...elecciones].reverse().find(e => !e.escrutinio) || elecciones[elecciones.length - 1];
     if (!elegida) throw new Error('Esta pestaña del Excel no tiene ninguna elección.');
     const cacheKey = `${cfg.key}::${elegida.key}`;
     if (_advCache[cacheKey]) return _advCache[cacheKey];

@@ -38,6 +38,7 @@ const _ofPro = v => (v && typeof v === 'object') ? (v.pro ?? v.def ?? 0) : (Numb
 
 /** ¿Qué es este JSON? 'partidos', 'resultados' o null. */
 function oficialTipo(json) {
+  if (json && Array.isArray(json.circunscripciones) && Array.isArray(json.resultados)) return 'escrutinio';
   if (json && Array.isArray(json.elecciones)) return 'partidos';
   if (json && (json.scope || Array.isArray(json.mapa))) return 'resultados';
   return null;
@@ -254,6 +255,7 @@ function oficialAplicar(json, lote) {
     const p = oficialCargarPartidos(json);
     return `Lista de partidos cargada (${Object.values(p).reduce((n, m) => n + m.size, 0)} códigos).`;
   }
+  if (tipo === 'escrutinio') return elecImportarEscrutinio(json);
   if (tipo !== 'resultados') throw new Error('No es un archivo de la web oficial de resultados.');
   const partidos = oficialPartidosGuardados();
   const eleccion = Number(json.scope?.id?.eleccion);

@@ -237,6 +237,10 @@ async function usar(page, tab) {
         out.agregados = bloquesAgr.length === 2 && bloquesAgr[0].textContent.includes(elecDistrito(d.id).ccaaName)
           && bloquesAgr[1].querySelector('tfoot .elec-t-esc')?.textContent.trim().startsWith(`${escNac}/`);
         _elec.agregados = null;
+        // Escrutinio para la avanzada: una elección completa con todas las provincias.
+        const datosEsc = elecDatosEscrutinio();
+        out.escrutinio = datosEsc.resultados.length > 0 && datosEsc.circunscripciones.length === elecDistritos().length
+          && advModeloLocal(datosEsc).rows.length === elecDistritos().length;
         for (const modal of ['partidos', 'escanos', 'filo', 'varias', 'pegar', 'instantaneas', 'oficial']) { _elecModal = modal; elecRender(); }
         _elecVerBloques = true; _elecEditPartido = pp.key; _elecModal = 'partidos'; elecRender(); _elecVerBloques = false; _elecEditPartido = null;
         // La lista de partidos se filtra por cámara (el Senado de arriba tiene senadores del PP).
@@ -263,6 +267,7 @@ async function usar(page, tab) {
     if (!elec.panelSin) throw new Error('el panel no deja quitar la comparación con otra elección');
     if (!elec.mapaSel) throw new Error('pinchar una provincia en el mapa no la abre abajo');
     if (!elec.oficialSenado) throw new Error('los datos oficiales del Senado no suman las islas o no juntan la agrupación');
+    if (!elec.escrutinio) throw new Error('el escrutinio guardado para la avanzada no sale completo');
     if (!elec.agregados) throw new Error('el cuadro de totales no enseña la comunidad y el total nacional');
     if (!elec.oficialCongreso) throw new Error('los datos oficiales del Congreso no ponen el % y el escrutado de la provincia');
   } else if (tab === 'map') {
