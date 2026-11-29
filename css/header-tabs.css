@@ -132,3 +132,9 @@ header span {
 /* La cabecera pasa a varias líneas si los botones no caben (la avanzada añade tres). */
 header { flex-wrap: wrap; }
 .header-actions { flex-wrap: wrap; justify-content: flex-end; }
+
+/* Versión de la página junto al subtítulo: sirve para ver si ya se ha recargado. */
+.app-version {
+  font-style: normal; font-size: 0.72em; letter-spacing: 0.04em; margin-left: 6px;
+  padding: 1px 6px; border: 1px solid currentColor; border-radius: 999px; opacity: 0.75; white-space: nowrap;
+}
