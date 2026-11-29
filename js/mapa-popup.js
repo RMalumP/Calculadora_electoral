@@ -176,6 +176,11 @@ function mapaPopupPintura(porPieza, paleta, partido) {
   };
 }
 
+/** Modo electoral con «Sin comparar»: sólo el escrutinio. */
+function mapaSinComparar() {
+  return typeof elecMapaSinComparar === 'function' && elecMapaSinComparar();
+}
+
 /** Lo que dice el globo de una pieza (y el resumen de su ficha). */
 function mapaPopupResumen(agregado, paleta, partido) {
   if (!agregado) return 'Sin datos en la simulación';
@@ -266,10 +271,13 @@ function mapaPopupBarra(partidos, partido) {
   let html = '<div class="mapa-popup-barra">' +
     '<label>Nivel <span class="adv-select-wrap"><select data-mapa-popup="nivel">' +
     mapaPopupNiveles().map(n => opcion(n, MAPA.TITULOS[n], MAPA_POPUP.nivel)).join('') +
-    '</select></span></label>' +
-    '<label>Qué se ve <span class="adv-select-wrap"><select data-mapa-popup="modo">' +
-    MAPA_POPUP_MODOS.map(m => opcion(m.id, m.label, MAPA_POPUP.modo)).join('') +
     '</select></span></label>';
+  // Sin comparar sólo queda «Quién gana»: los otros modos son diferencias.
+  if (!mapaSinComparar()) {
+    html += '<label>Qué se ve <span class="adv-select-wrap"><select data-mapa-popup="modo">' +
+      MAPA_POPUP_MODOS.map(m => opcion(m.id, m.label, MAPA_POPUP.modo)).join('') +
+      '</select></span></label>';
+  }
 
   if (MAPA_POPUP.modo === 'escanos') {
     html += '<label>Candidatura <span class="adv-select-wrap"><select data-mapa-popup="partido">' +
@@ -279,7 +287,7 @@ function mapaPopupBarra(partidos, partido) {
 
   if (typeof elecActivo === 'function' && elecActivo() && typeof elecHtmlSelectCompara === 'function') {
     html += '<label title="Elección con la que se comparan subidas, bajadas y vuelcos">Comparar con <span class="adv-select-wrap">' +
-      elecHtmlSelectCompara('data-mapa-popup="compara"') + '</span></label>';
+      elecHtmlSelectCompara('data-mapa-popup="compara"', true) + '</span></label>';
   }
 
   html += '<label class="mapa-popup-check"><input type="checkbox" data-mapa-popup="puntos"' +
@@ -326,8 +334,22 @@ function mapaPopupFicha(porPieza, paleta) {
             'aquí es el resultado de toda ella.</p>';
   }
 
-  const lista = mapaPopupOrdenadas(agregado, paleta).filter(p => p.escanos > 0 || p.reales > 0);
+  const sola = mapaSinComparar();
+  const lista = mapaPopupOrdenadas(agregado, paleta).filter(p => p.escanos > 0 || (!sola && p.reales > 0));
   if (!lista.length) return html + '<p class="adv-empty">Sin escaños aquí.</p>';
+
+  if (sola) {
+    const validos = agregado.validosConDatos || Object.values(agregado.votos).reduce((n, v) => n + (v || 0), 0);
+    html += '<table class="adv-popup-table"><thead><tr><th>Candidatura</th>' +
+            '<th class="adv-num">Escaños</th><th class="adv-num">% voto</th></tr></thead><tbody>';
+    lista.slice(0, 14).forEach(p => {
+      html += '<tr><th><span class="mapa-pastilla"><i style="background:' + (p.color || 'var(--text-muted)') +
+        '"></i>' + MAPA.escapar(p.siglas) + '</span></th>' +
+        '<td class="adv-num">' + p.escanos + '</td>' +
+        '<td class="adv-num">' + (validos ? (100 * p.votos / validos).toFixed(2).replace('.', ',') : '—') + '</td></tr>';
+    });
+    return html + '</tbody></table>';
+  }
 
   html += '<table class="adv-popup-table"><thead><tr><th>Candidatura</th>' +
           '<th class="adv-num">Sim.</th><th class="adv-num">Real</th>' +
@@ -366,6 +388,7 @@ function mapaPintarEn(body, repintar) {
   }
 
   const paleta = mapaPopupPaleta();
+  if (mapaSinComparar()) MAPA_POPUP.modo = 'ganador';
   const partidos = mapaPopupPartidos(paleta);
   const partido = MAPA_POPUP.modo === 'escanos' ? mapaPopupPartidoActual(partidos) : null;
   if (partido) MAPA_POPUP.partido = partido.siglas;
@@ -425,7 +448,7 @@ document.addEventListener('change', e => {
   }
   else if (cual === 'modo') MAPA_POPUP.modo = el.value;
   else if (cual === 'partido') MAPA_POPUP.partido = el.value;
-  else if (cual === 'compara') { elecSetComparaEleccion(el.value); return; }  // repinta al cargarla
+  else if (cual === 'compara') { elecMapaCompara(el.value); return; }  // repinta al cargarla
   mapaRepintarTodo();
 });
 

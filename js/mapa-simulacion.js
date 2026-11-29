@@ -159,6 +159,8 @@ const MAPA_SIM = (() => {
     // «real» sería el de todo el país frente a unas pocas provincias metidas.
     const electoral = typeof elecActivo === 'function' && elecActivo();
     const sinDatos = electoral && typeof elecTieneDatos === 'function' && !elecTieneDatos(d.id);
+    // Denominador del % en el modo electoral: sólo las provincias con datos.
+    if (!sinDatos) acumulado.validosConDatos = (acumulado.validosConDatos || 0) + (d.validVotes || 0);
     const ref = (electoral && !sinDatos && typeof elecReferenciaMapa === 'function') ? elecReferenciaMapa(d) : null;
     if (ref) Object.entries(ref).forEach(([s, n]) => { if (n) acumulado.reales[s] = (acumulado.reales[s] || 0) + n; });
     (d.results || []).forEach(p => {
