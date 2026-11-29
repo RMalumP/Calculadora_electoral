@@ -24,6 +24,7 @@ registerTab('advanced', 'tab-content', String.raw`
           <div class="adv-mode" role="group" aria-label="Modo de la calculadora">
             <button type="button" class="adv-mode-btn" data-mode="simple">Sencillo</button>
             <button type="button" class="adv-mode-btn" data-mode="advanced">Avanzado</button>
+            <button type="button" class="adv-mode-btn" data-mode="electoral" title="Para la noche electoral: meter porcentajes provincia a provincia">Electoral</button>
           </div>
         </div>
       </div>
@@ -428,6 +429,8 @@ registerTab('advanced', 'tab-content', String.raw`
           <span class="adv-edit-badge" id="adv-edit-badge" hidden>0 cambios</span>
           <button type="button" class="adv-mini-btn adv-pct-toggle" id="adv-pct-toggle-bar">% Escenario por porcentajes</button>
         </div>
+
+        <div id="elec-panel" class="elec-panel"></div>
 
         <div id="adv-status"></div>
         <div id="adv-summary"></div>

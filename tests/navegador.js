@@ -156,6 +156,31 @@ async function usar(page, tab) {
     if (esc.vacio !== 0) throw new Error('el escenario por % no vacía los votos');
     if (!esc.ok) throw new Error('un 28,8 % en el escenario no queda en 28,8 % con escaño');
     if (!esc.vuelve) throw new Error('salir del escenario por % no devuelve el reparto original');
+    // Modo electoral: fijar, meter una línea de porcentajes y ver el reparto.
+    const elec = await page.evaluate(async () => {
+      const confirm0 = window.confirm; window.confirm = () => true;
+      try {
+        advSetMode('electoral');
+        elecFijar();
+        await new Promise(r => setTimeout(r, 300));
+        const d = elecDistritos().find(x => x.name === 'Madrid');
+        elecSeleccionar(d.id);
+        const r = elecPegarTabla('Madrid: PP 33,1 PSOE 28,8 VOX 14,2 SUMAR 12');
+        advRun();
+        await new Promise(r => setTimeout(r, 300));
+        const m = elecDistrito(d.id);
+        const out = { error: null, hechas: r.hechas, escanos: m.results.reduce((s, p) => s + p.seats, 0), total: m.seats,
+          tarjeta: !!document.querySelector('.elec-tarjeta .elec-pct'), junts: elecPartidoPorTexto('JUNTS')?.key || '' };
+        for (const modal of ['partidos', 'escanos', 'filo', 'varias', 'pegar', 'instantaneas']) { _elecModal = modal; elecRender(); }
+        _elecModal = null; _elec.proyeccion = true; elecRender(); _elec.proyeccion = false;
+        advPctSalir(); advSetMode('simple');
+        await new Promise(r => setTimeout(r, 300));
+        return out;
+      } finally { window.confirm = confirm0; }
+    });
+    if (elec.hechas !== 1 || !elec.tarjeta) throw new Error('el modo electoral no aplica la línea de porcentajes');
+    if (elec.escanos !== elec.total) throw new Error(`el modo electoral reparte ${elec.escanos} de ${elec.total} escaños en Madrid`);
+    if (!/JUNTS/.test(elec.junts)) throw new Error('las siglas «JUNTS» no encuentran a su partido');
   } else if (tab === 'map') {
     await page.waitForFunction(() => document.querySelectorAll('#mapa-lienzo svg path').length > 20, { timeout: 60000 });
   } else if (tab === 'systems') {

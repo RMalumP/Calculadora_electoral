@@ -129,6 +129,8 @@ async function advLoadElection(force, eleccionKey, conservar) {
     _advLocks = {};
     // La oscilación también: son puntos sobre unas candidaturas concretas.
     if (typeof advOscOlvidar === 'function') advOscOlvidar();
+    // Y los datos de la noche electoral (escrutado, instantáneas…).
+    if (typeof elecOlvidar === 'function') elecOlvidar();
   }
   const key = select('#adv-election')?.value ||
     (typeof advAmbitoPorDefecto === 'function' ? advAmbitoPorDefecto() : ADV_ELECTIONS[0].key);
@@ -520,7 +522,7 @@ function advGetMode() {
 function advSetMode(mode) {
   const ws = select('.adv-workspace');
   if (!ws) return;
-  ws.dataset.mode = mode === 'simple' ? 'simple' : 'advanced';
+  ws.dataset.mode = ['simple', 'electoral'].includes(mode) ? mode : 'advanced';
   selectAll('.adv-mode-btn').forEach(b => {
     const on = b.dataset.mode === ws.dataset.mode;
     b.classList.toggle('active', on);
@@ -528,6 +530,7 @@ function advSetMode(mode) {
   });
   advStoreSet(ADV_MODE_KEY, ws.dataset.mode);
   advSelectTab(select('.adv-cfg.active')?.dataset.section || advStoreGet(ADV_TAB_KEY) || 'eleccion');
+  if (typeof elecRender === 'function') elecRender();
 }
 
 function advSelectTab(name) {
@@ -707,7 +710,9 @@ function advInitSections() {
       if (_advLoaded) advOnConfigChange();
     }));
   // Por defecto, el modo sencillo.
-  advSetMode(advStoreGet(ADV_MODE_KEY) === 'advanced' ? 'advanced' : 'simple');
+  if (typeof elecInit === 'function') elecInit();
+  const guardado = advStoreGet(ADV_MODE_KEY);
+  advSetMode(['advanced', 'electoral'].includes(guardado) ? guardado : 'simple');
 }
 
 /** Habilita/deshabilita bloques del formulario según su estado. */
@@ -831,7 +836,8 @@ function advRun() {
   const rows = advSelectedRows();
   advUpdateHeader(rows);
   try {
-    const parties = [..._advParties.parties, ...Object.values(_advCustomParties)];
+    let parties = [..._advParties.parties, ...Object.values(_advCustomParties)];
+    if (typeof elecAplicarRenombres === 'function') parties = elecAplicarRenombres(parties);
     const datos = { ..._advParties, parties, rows };
     // Al recuperar una sesión con oscilación hace falta saber de dónde partía.
     if (typeof advOscAsegurarBase === 'function') advOscAsegurarBase(datos, _advConfig, _advLocks);
@@ -858,6 +864,7 @@ function advRun() {
   advRefreshEditBar();
   advRefreshExceptions();
   advMasResumir();
+  if (typeof elecRender === 'function') elecRender();
   // Primero se invalida lo que el mapa tenga en caché: la ventana emergente
   // del mapa se pinta desde ahí y tiene que ver ya el reparto nuevo.
   if (typeof mapaSimulacionActualizar === 'function') mapaSimulacionActualizar();
@@ -1515,7 +1522,8 @@ function advPristineHaceFalta() {
 function advComputePristine(forzar) {
   if (!_advParties || (!forzar && !advPristineHaceFalta())) { _advPristine = null; return; }
   try {
-    const parties = [..._advParties.parties, ...Object.values(_advCustomParties)];
+    let parties = [..._advParties.parties, ...Object.values(_advCustomParties)];
+    if (typeof elecAplicarRenombres === 'function') parties = elecAplicarRenombres(parties);
     _advPristine = advCalculate({ ..._advParties, parties, rows: advSelectedRows() }, _advConfig, null, null);
   } catch (e) {
     _advPristine = null;
@@ -2366,6 +2374,7 @@ function advSessionSnapshot() {
     candidaturas: _advCustomParties,
     colores: _advPartyColors,
     candados: _advLocks,
+    electoral: typeof elecAnotar === 'function' ? elecAnotar() : null,
     vista: {
       expandidas: [..._advExpandidas],
       desplegadas: [..._advExpandedDistricts],
@@ -2412,6 +2421,7 @@ async function advApplySession(s) {
   _advCustomParties = s.candidaturas || {};
   _advPartyColors   = s.colores      || {};
   _advLocks         = s.candados     || {};
+  if (typeof elecRecuperar === 'function') elecRecuperar(s.electoral);
   // Las sesiones anteriores guardaban las plegadas; ahora se guardan las
   // desplegadas. Una sesión vieja arranca con todo plegado, que es el nuevo
   // estado de partida: es una preferencia de vista, no un dato.
