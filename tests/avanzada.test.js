@@ -188,3 +188,46 @@ test('Coaliciones: la lista conjunta pasa la barrera y reparte entre sus miembro
   assert.ok(!claves(con).includes(k[0]));
   assert.equal(c.separados, sin.national.filter(p => k.includes(p.key)).reduce((s, p) => s + p.seats, 0));
 });
+
+test('Escenario por porcentajes: el % es sobre el total de referencia, no sobre lo introducido', () => {
+  const data = datos('ES-Congreso-2023-07-23');
+  const config = ctx.advDefaultConfig(data.meta);
+  const base = ctx.advCalculate(data, config, {}, {});
+  const madrid = base.districts.find(d => d.name === 'Madrid');
+  const otra = base.districts.find(d => d.name === 'Sevilla');
+  const keys = madrid.results.slice(0, 3).map(p => p.key);
+  const edits = { [madrid.id]: { vacio: true, validRef: 1000000, pct: { [keys[0]]: 40, [keys[1]]: 30, [keys[2]]: 2.5 } } };
+  const r = ctx.advCalculate(data, config, edits, {});
+  const m = r.districts.find(d => d.id === madrid.id);
+  const de = k => m.results.find(p => p.key === k);
+
+  // Votos = % × total de referencia; el porcentaje no se renormaliza.
+  assert.equal(de(keys[0]).votes, 400000);
+  assert.equal(de(keys[1]).votes, 300000);
+  assert.equal(m.validVotes, 1000000);
+  assert.ok(Math.abs(de(keys[0]).pct - 40) < 1e-9);
+  // 2,5 % sobre el total no pasa la barrera del 3 %, aunque sea un 3,4 % de lo introducido.
+  assert.ok(de(keys[2]).blockedReason, 'la barrera se mide sobre el total de referencia');
+  assert.equal(de(keys[2]).seats, 0);
+  // Todas las candidaturas siguen en la tabla (a cero) y los escaños cuadran.
+  assert.ok(m.results.length >= madrid.results.length);
+  assert.equal(m.results.reduce((s, p) => s + p.seats, 0), madrid.seats);
+  assert.ok(de(keys[0]).seats > de(keys[1]).seats);
+  // El resto de circunscripciones no se toca.
+  const s = r.districts.find(d => d.id === otra.id);
+  assert.deepEqual(plano(s.results.map(p => [p.key, p.votes, p.seats])), plano(otra.results.map(p => [p.key, p.votes, p.seats])));
+});
+
+test('Escenario por porcentajes: provincia vacía sin porcentajes no reparte a nadie', () => {
+  const data = datos('ES-Congreso-2023-07-23');
+  const config = ctx.advDefaultConfig(data.meta);
+  const base = ctx.advCalculate(data, config, {}, {});
+  const d0 = base.districts[0];
+  const r = ctx.advCalculate(data, config, { [d0.id]: { vacio: true, validRef: d0.validVotes } }, {});
+  const d = r.districts.find(x => x.id === d0.id);
+  assert.equal(d.results.reduce((s, p) => s + p.votes, 0), 0);
+  assert.equal(d.validVotes, d0.validVotes);
+  assert.equal(ctx.advVotosDePct('28.8', 200000), 57600);
+  assert.equal(ctx.advEscenarioPct({ a: { vacio: true } }), true);
+  assert.equal(ctx.advEscenarioPct({ a: { votes: {} } }), false);
+});

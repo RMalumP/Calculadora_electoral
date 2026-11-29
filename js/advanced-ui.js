@@ -1211,6 +1211,8 @@ function advDistrictHTML(d, alwaysFull, hideHead) {
   const showReal  = _advConfig.seatsMode === 'sheet' && realTotal > 0;
 
   const edited = _advEdits[d.id] || {};
+  // Escenario por porcentajes: se escribe el % y los votos salen solos.
+  const modoPct = _advEditMode && !lockedEdit && !!edited.vacio;
 
   // Un orden puesto a mano manda sobre el de escaños y votos.
   if (edited.order) {
@@ -1221,8 +1223,8 @@ function advDistrictHTML(d, alwaysFull, hideHead) {
   const tr = p => {
     const color = advPartyColor(p);
     const cls = p.blockedReason ? 'adv-blocked' : p.seats === 0 ? 'adv-noseat' : '';
-    const isEdited = edited.votes && edited.votes[p.key] !== undefined;
-    const votesCell = (_advEditMode && !lockedEdit)
+    const isEdited = (edited.votes && edited.votes[p.key] !== undefined) || (modoPct && edited.pct?.[p.key] != null);
+    const votesCell = modoPct ? advNum(p.votes) : (_advEditMode && !lockedEdit)
       ? `<input type="number" class="adv-edit-votes${isEdited ? ' changed' : ''}" min="0" step="1"
                 value="${p.votes}" data-district="${advEscape(d.id)}" data-party="${advEscape(p.key)}"
                 aria-label="Votos de ${advEscape(p.siglas || p.name)} en ${advEscape(d.name)}">`
@@ -1247,7 +1249,7 @@ function advDistrictHTML(d, alwaysFull, hideHead) {
         ${p.blockedReason ? `<span class="adv-blocked-tag" title="No supera la barrera electoral">barrera ${advEscape(p.blockedReason)}</span>` : ''}
       </div></td>
       <td class="adv-num">${votesCell}</td>
-      <td class="adv-num">${advPct(p.pct)}</td>
+      <td class="adv-num">${modoPct ? advPctInput(d, p, edited) : advPct(p.pct)}</td>
       <td class="adv-num">${p.seats > 0 ? `<span class="adv-seat-badge" style="background:${colorLegibleParaBlanco(color)}">${p.seats}</span>` : '—'}</td>
       ${showReal ? `<td class="adv-num adv-real-delta ${p.seats > p.realSeats ? 'up' : p.seats < p.realSeats ? 'down' : ''}">${p.realSeats || '—'}</td>` : ''}
     </tr>`;
@@ -1279,7 +1281,11 @@ function advDistrictHTML(d, alwaysFull, hideHead) {
 
   const head = hideHead ? '' : `<div class="adv-district-head">
       <span class="adv-district-name">${advEscape(d.name)}</span>
-      <span class="adv-district-meta">${advNum(d.validVotes)} votos válidos${d.members.length > 1 ? ` · ${d.members.length} provincias` : ''}</span>
+      <span class="adv-district-meta">${modoPct
+        ? `<label class="adv-edit-ref-wrap" title="Total sobre el que se calculan los porcentajes. Por defecto, los votos válidos de la elección cargada.">Total
+             <input type="text" inputmode="numeric" class="adv-edit-ref" value="${advNum(d.validVotes)}"
+                    data-district="${advEscape(d.id)}" aria-label="Votos válidos de referencia de ${advEscape(d.name)}"></label> votos válidos`
+        : `${advNum(d.validVotes)} votos válidos`}${d.members.length > 1 ? ` · ${d.members.length} provincias` : ''}</span>
       <span class="adv-district-seats">${seatsCell}</span>
       ${lockBtn}
     </div>`;
@@ -1287,7 +1293,14 @@ function advDistrictHTML(d, alwaysFull, hideHead) {
   // Con la tabla editable conviene ver el total de lo que se está tocando.
   const sumVotes = shown.reduce((a, p) => a + p.votes, 0);
   const sumSeats = shown.reduce((a, p) => a + p.seats, 0);
-  const foot = _advEditMode ? `<tfoot><tr class="adv-edit-total">
+  const pctMetido = shown.reduce((a, p) => a + (d.validVotes > 0 ? p.votes / d.validVotes * 100 : 0), 0);
+  const foot = modoPct ? `<tfoot><tr class="adv-edit-total${pctMetido > 100.005 ? ' adv-pct-excede' : ''}">
+      <td>Introducido · <span class="adv-pct-otros">otros ${advPct(Math.max(0, 100 - pctMetido))} (no reparten)</span></td>
+      <td class="adv-num">${advNum(sumVotes)}</td>
+      <td class="adv-num">${advPct(pctMetido)}</td>
+      <td class="adv-num">${sumSeats} / ${seatsShown}</td>
+      ${showReal ? '<td></td>' : ''}
+    </tr></tfoot>` : _advEditMode ? `<tfoot><tr class="adv-edit-total">
       <td>Total mostrado</td>
       <td class="adv-num">${advNum(sumVotes)}</td>
       <td class="adv-num">${advPct(d.validVotes > 0 ? sumVotes / d.validVotes * 100 : 0)}</td>
@@ -1295,7 +1308,7 @@ function advDistrictHTML(d, alwaysFull, hideHead) {
       ${showReal ? '<td></td>' : ''}
     </tr></tfoot>` : '';
 
-  return `<div class="adv-district${locked ? ' adv-locked' : ''}${partial ? ' adv-locked-partial' : ''}" data-district-id="${advEscape(d.id)}">
+  return `<div class="adv-district${modoPct ? ' adv-modo-pct' : ''}${locked ? ' adv-locked' : ''}${partial ? ' adv-locked-partial' : ''}" data-district-id="${advEscape(d.id)}">
     ${head}
     <div class="adv-district-table-scroll">
     <table>
@@ -1325,6 +1338,7 @@ function advCountEdits() {
   return Object.values(_advEdits).reduce((n, e) =>
     n + (e.seats != null ? 1 : 0)
       + Object.keys(e.votes || {}).length
+      + Object.keys(e.pct || {}).length + (e.vacio ? 1 : 0)
       + (e.removed?.length || 0)
       + (e.order ? 1 : 0), 0)
     + Object.keys(_advPartyColors).length
@@ -1361,8 +1375,101 @@ function advRefreshEditBar() {
 
   if (bar) bar.hidden = !_advEditMode;
   toggleClass(bar, 'editing', _advEditMode);
-  updateText(select('#adv-edit-note'),
-    'Edición activa: cambia los votos de cada candidatura o los escaños de cada circunscripción y el reparto se recalcula al momento.');
+  const pct = advEscenarioPct(_advEdits);
+  toggleClass(bar, 'adv-pct-on', pct);
+  updateText(select('#adv-edit-note'), pct
+    ? 'Escenario por porcentajes: escribe el % de cada candidatura sobre el total de votos válidos de su circunscripción. Lo que falte hasta 100 cuenta como «otros» y no reparte. Ni los datos originales ni la calculadora principal se tocan.'
+    : 'Edición activa: cambia los votos de cada candidatura o los escaños de cada circunscripción y el reparto se recalcula al momento.');
+  document.querySelectorAll('.adv-pct-toggle').forEach(b => {
+    b.innerHTML = pct ? '✕ Salir del escenario por %' : '% Escenario por porcentajes';
+    toggleClass(b, 'active', pct);
+  });
+}
+
+/* ── Escenario por porcentajes ─────────────────────────────── */
+
+/** Lee un porcentaje escrito a la española («28,8») o con punto. */
+function advLeerPct(raw) {
+  const t = String(raw ?? '').trim().replace('%', '').replace(/\s/g, '').replace(',', '.');
+  if (t === '') return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : null;
+}
+
+function advFmtPctInput(n) {
+  return n == null ? '' : String(Math.round(n * 1000) / 1000).replace('.', ',');
+}
+
+function advPctInput(d, p, edited) {
+  const v = edited.pct?.[p.key];
+  return `<span class="adv-edit-pct-wrap"><input type="text" inputmode="decimal" autocomplete="off"
+      class="adv-edit-pct${v != null ? ' changed' : ''}" value="${advFmtPctInput(v)}" placeholder="0"
+      data-district="${advEscape(d.id)}" data-party="${advEscape(p.key)}"
+      aria-label="Porcentaje de ${advEscape(p.siglas || p.name)} en ${advEscape(d.name)}"><span>%</span></span>`;
+}
+
+/**
+ * Vacía los votos de todas las circunscripciones (salvo las exceptuadas de la
+ * edición) para ir metiendo porcentajes. Es una capa más de ediciones: los
+ * datos cargados siguen intactos y «Restaurar originales» o salir del
+ * escenario los devuelve. El total de referencia de cada circunscripción son
+ * sus votos válidos en la elección cargada, que se puede cambiar a mano.
+ */
+function advPctEmpezar() {
+  if (!_advResult) return;
+  const hayVotos = Object.values(_advEdits).some(e => Object.keys(e.votes || {}).length);
+  if (hayVotos && !confirm('El escenario por porcentajes vacía los votos de todas las circunscripciones y descarta los votos cambiados a mano. Los datos originales no se tocan. ¿Seguir?')) return;
+  _advResult.districts.forEach(d => {
+    if (d.extra || advLockHas(_advLocks, d.id, 'edicion')) return;
+    const prev = _advEdits[d.id] || {};
+    const original = _advPristineDistrito(d.id);
+    const entry = { votes: {}, vacio: true, pct: {}, validRef: original ? original.validVotes : d.validVotes };
+    if (prev.seats != null) entry.seats = prev.seats;
+    if (prev.removed) entry.removed = prev.removed;
+    if (prev.order) entry.order = prev.order;
+    // Las candidaturas añadidas a mano siguen en la tabla, a cero.
+    Object.keys(prev.votes || {}).forEach(k => { entry.votes[k] = 0; });
+    _advEdits[d.id] = entry;
+  });
+  _advEditMode = true;
+  advRun();
+}
+
+function advPctSalir() {
+  if (!confirm('¿Salir del escenario por porcentajes? Se borran los porcentajes introducidos y vuelven los votos de la elección cargada.')) return;
+  Object.entries(_advEdits).forEach(([id, e]) => {
+    if (!e.vacio) return;
+    delete e.vacio; delete e.pct; delete e.validRef;
+    e.votes = {};
+    if (e.seats == null && !e.removed?.length && !e.order) delete _advEdits[id];
+  });
+  advRun();
+}
+
+function advPctToggle() {
+  if (advEscenarioPct(_advEdits)) advPctSalir(); else advPctEmpezar();
+}
+
+function advSetPct(districtId, partyKey, raw) {
+  const entry = _advEdits[districtId];
+  if (!entry || !entry.vacio) return;
+  if (!entry.pct) entry.pct = {};
+  const v = advLeerPct(raw);
+  if (v == null || v === 0) delete entry.pct[partyKey];
+  else entry.pct[partyKey] = v;
+  advRun();
+}
+
+function advSetRef(districtId, raw) {
+  const entry = _advEdits[districtId];
+  if (!entry || !entry.vacio) return;
+  const n = parseVoteValue(raw);
+  if (n > 0) entry.validRef = n;
+  else {
+    const original = _advPristineDistrito(districtId);
+    entry.validRef = original ? original.validVotes : 0;
+  }
+  advRun();
 }
 
 /**
@@ -1386,7 +1493,7 @@ function advSetEdit(districtId, field, partyKey, rawValue) {
     else entry.votes[partyKey] = value;
   }
 
-  if (entry.seats == null && !Object.keys(entry.votes).length) delete _advEdits[districtId];
+  if (entry.seats == null && !Object.keys(entry.votes).length && !entry.vacio) delete _advEdits[districtId];
   advRun();
 }
 
@@ -2233,6 +2340,7 @@ function advInitMetaDialog() {
 function advInitEditBar() {
   select('#adv-edit-toggle')?.addEventListener('click', advToggleEditMode);
   select('#adv-edit-reset')?.addEventListener('click', advResetEdits);
+  document.querySelectorAll('.adv-pct-toggle').forEach(b => b.addEventListener('click', advPctToggle));
   advRefreshEditBar();
 }
 
@@ -2353,6 +2461,37 @@ function advAttachResultHandlers(raiz) {
   todos('.adv-edit-votes').forEach(inp => {
     inp.addEventListener('change', () =>
       advSetEdit(inp.dataset.district, 'votes', inp.dataset.party, inp.value));
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
+  });
+
+  // Porcentajes: Intro o Tab confirman y pasan a la casilla siguiente, para
+  // poder ir metiendo los datos de corrido mientras salen en la tele.
+  const siguiente = (inp, atras) => {
+    const lista = [...document.querySelectorAll('#adv-results .adv-edit-pct')];
+    const i = lista.indexOf(inp);
+    const otro = lista[i + (atras ? -1 : 1)];
+    return otro ? { district: otro.dataset.district, party: otro.dataset.party } : null;
+  };
+  const enfocar = destino => {
+    if (!destino) return;
+    const otro = [...document.querySelectorAll('#adv-results .adv-edit-pct')]
+      .find(x => x.dataset.district === destino.district && x.dataset.party === destino.party);
+    if (otro) { otro.focus(); otro.select(); }
+  };
+  todos('.adv-edit-pct').forEach(inp => {
+    inp.addEventListener('change', () => advSetPct(inp.dataset.district, inp.dataset.party, inp.value));
+    inp.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== 'Tab') return;
+      e.preventDefault();
+      const destino = siguiente(inp, e.shiftKey);
+      inp.blur();
+      enfocar(destino);
+    });
+  });
+
+  todos('.adv-edit-ref').forEach(inp => {
+    inp.addEventListener('focus', () => { inp.value = String(parseVoteValue(inp.value) || ''); inp.select(); });
+    inp.addEventListener('change', () => advSetRef(inp.dataset.district, inp.value));
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
   });
 

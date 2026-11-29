@@ -65,6 +65,18 @@ async function usar(page, tab) {
     const esc = await page.evaluate(() =>
       [...document.querySelectorAll('#results-body .result-badge')].reduce((s, b) => s + (parseInt(b.textContent) || 0), 0));
     if (esc !== 350) throw new Error(`la calculadora reparte ${esc} escaños y no 350`);
+    // El porcentaje de un partido se puede escribir: los demás conservan sus votos.
+    const pct = await page.evaluate(() => {
+      const filas = [...document.querySelectorAll('#votes-body tr:not([data-is-otros])')];
+      const segundo = filas[1].querySelector('.votes-input').value;
+      const inp = filas[0].querySelector('.pct-input');
+      inp.value = '30,5'; inp.dispatchEvent(new Event('change', { bubbles: true }));
+      inp.blur();
+      calculate();
+      return { pct: inp.value, segundo, segundoDespues: filas[1].querySelector('.votes-input').value };
+    });
+    if (pct.pct !== '30.50%') throw new Error(`escribir un 30,5 % deja la casilla en «${pct.pct}»`);
+    if (pct.segundo !== pct.segundoDespues) throw new Error('cambiar el % de un partido cambia los votos de otro');
     // Escenarios con nombre: guardar, cambiar algo y volver.
     const escenario = await page.evaluate(async () => {
       const antes = [...document.querySelectorAll('#results-body .result-badge')].map(b => b.textContent).join('/');
@@ -118,6 +130,32 @@ async function usar(page, tab) {
     if (osc.error) throw new Error(osc.error);
     if (!osc.cambia) throw new Error('mover la oscilación cinco puntos no cambia ningún escaño');
     if (!osc.vuelve) throw new Error('dejar la oscilación a cero no devuelve el reparto original');
+    // Escenario por porcentajes: vacía, se escribe un % y vuelve al salir.
+    const esc = await page.evaluate(async () => {
+      const confirm0 = window.confirm; window.confirm = () => true;
+      try {
+        const antes = JSON.stringify(_advResult.national.map(p => [p.key, p.seats]));
+        advPctEmpezar();
+        await new Promise(r => setTimeout(r, 300));
+        const vacio = _advResult.national.reduce((s, p) => s + p.votes, 0);
+        const inp = document.querySelector('#adv-results .adv-edit-pct');
+        if (!inp) return { error: 'en el escenario por % no aparece ninguna casilla de porcentaje' };
+        const id = inp.dataset.district, key = inp.dataset.party;
+        inp.value = '28,8'; inp.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 300));
+        const d = _advResult.districts.find(x => x.id === id);
+        const p = d.results.find(x => x.key === key);
+        const ok = Math.abs(p.pct - 28.8) < 0.01 && p.seats > 0;
+        advPctSalir();
+        await new Promise(r => setTimeout(r, 300));
+        const vuelve = JSON.stringify(_advResult.national.map(p => [p.key, p.seats])) === antes;
+        return { error: null, vacio, ok, vuelve };
+      } finally { window.confirm = confirm0; }
+    });
+    if (esc.error) throw new Error(esc.error);
+    if (esc.vacio !== 0) throw new Error('el escenario por % no vacía los votos');
+    if (!esc.ok) throw new Error('un 28,8 % en el escenario no queda en 28,8 % con escaño');
+    if (!esc.vuelve) throw new Error('salir del escenario por % no devuelve el reparto original');
   } else if (tab === 'map') {
     await page.waitForFunction(() => document.querySelectorAll('#mapa-lienzo svg path').length > 20, { timeout: 60000 });
   } else if (tab === 'systems') {

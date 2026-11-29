@@ -252,15 +252,42 @@ function advApplyVoteEdits(districts, edits) {
   districts.forEach(d => {
     const e = edits[d.id];
     if (!e) return;
+    // Escenario por porcentajes: la circunscripción arranca vacía y los votos
+    // salen de los porcentajes sobre un total de referencia fijo (los votos
+    // válidos de la elección cargada, o el que se ponga a mano). Ese total es
+    // también el denominador de porcentajes y barreras, así que lo que falta
+    // hasta 100 cuenta como «otros» que no reparten: un 28,8 sigue siendo un
+    // 28,8 % aunque el resto de lo introducido no llegue a 100.
+    if (e.vacio) d.partyVotes.forEach((v, key) => d.partyVotes.set(key, 0));
+    if (e.validRef != null) d.validRef = Math.max(0, Math.round(Number(e.validRef) || 0));
     Object.entries(e.votes || {}).forEach(([key, v]) => {
       // Se conserva la clave aunque queden 0 votos: si se borrara, la fila
       // desaparecería de la tabla y no habría manera de devolverle votos.
-      d.partyVotes.set(key, Math.max(0, Math.round(Number(v) || 0)));
+      // En el escenario vacío los votos sólo salen de los porcentajes: aquí
+      // sólo dan de alta la candidatura (p. ej. una añadida a mano).
+      d.partyVotes.set(key, e.vacio ? 0 : Math.max(0, Math.round(Number(v) || 0)));
     });
     // Las candidaturas retiradas de esta circunscripción se van del todo,
     // a diferencia de las que se dejan a cero.
     (e.removed || []).forEach(key => d.partyVotes.delete(key));
+    // Los porcentajes mandan sobre los votos sueltos de la misma candidatura.
+    const ref = d.validRef ?? _advValidVotes(d, { blancoEnDenominador: true });
+    Object.entries(e.pct || {}).forEach(([key, pct]) => {
+      if ((e.removed || []).includes(key)) return;
+      d.partyVotes.set(key, advVotosDePct(pct, ref));
+    });
   });
+}
+
+/** Votos que corresponden a un porcentaje sobre un total (redondeo normal). */
+function advVotosDePct(pct, total) {
+  const p = Math.min(100, Math.max(0, Number(pct) || 0));
+  return Math.round(p / 100 * (Number(total) || 0));
+}
+
+/** ¿Hay alguna circunscripción en escenario por porcentajes? */
+function advEscenarioPct(edits) {
+  return !!edits && Object.values(edits).some(e => e && e.vacio);
 }
 
 /** Sustituye el número de escaños de una circunscripción tras el reparto. */
@@ -393,8 +420,16 @@ function advAggregateDistricts(base, nivel, data) {
     g.votosBlanco   += d.votosBlanco;
     g.votosNulos    += d.votosNulos;
     g.numRows       += d.numRows || 1;
+    // Con escenario por porcentajes el total de la adicional es la suma de
+    // los de referencia, no la de lo introducido.
+    g._ref = (g._ref || 0) + (d.validRef ?? d.validVotes ?? 0);
+    if (d.validRef != null) g._conRef = true;
     d.partyVotes.forEach((v, k) => g.partyVotes.set(k, (g.partyVotes.get(k) || 0) + v));
     g.members.push(d.name);
+  });
+  groups.forEach(g => {
+    if (g._conRef) g.validRef = g._ref;
+    delete g._ref; delete g._conRef;
   });
   return [...groups.values()];
 }
@@ -434,6 +469,9 @@ function advApportionExtra(districts, total, base) {
 
 /** Votos válidos de referencia para el denominador de la barrera. */
 function _advValidVotes(d, config) {
+  // Con un total de referencia fijo (escenario por porcentajes) el
+  // denominador no depende de lo que se haya introducido.
+  if (d.validRef != null) return d.validRef;
   const cand = [...d.partyVotes.values()].reduce((a, b) => a + b, 0);
   return config.blancoEnDenominador ? cand + d.votosBlanco : cand;
 }
@@ -624,8 +662,11 @@ function _advRepartirConReales(d, contenders, aRepartir, o) {
 
 function advAllocateDistrict(d, { config, edits, locks, partyMeta, eligibility, blockedBy }) {
   const removedKeys = new Set(edits?.[d.id]?.removed || []);
+  // En el escenario por porcentajes se ven todas, aunque estén a cero, para
+  // poder escribirles el suyo.
   const editedKeys = new Set(
-    Object.keys(edits?.[d.id]?.votes || {}).filter(k => !removedKeys.has(k)));
+    (edits?.[d.id]?.vacio ? [...d.partyVotes.keys()] : Object.keys(edits?.[d.id]?.votes || {}))
+      .filter(k => !removedKeys.has(k)));
   const ok = eligibility.get(d.id);
   const contenders = [...d.partyVotes.entries()]
     .filter(([k, v]) => v > 0 && ok.has(k))
