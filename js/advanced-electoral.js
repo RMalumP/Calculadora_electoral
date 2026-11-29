@@ -48,7 +48,10 @@ function elecEstadoVacio() {
     bloques: {},
     // Partidos quitados de la lista (los de la elección base no se pueden
     // borrar del todo: se ocultan y vuelven si se escriben sus siglas).
-    ocultos: []
+    ocultos: [],
+    // Mapa fijo en la pantalla principal, bajo el marcador. Apagado de serie:
+    // el mapa también se puede abrir en su ventana con «🗺 Mapa».
+    mapaEnPantalla: false
   };
 }
 
@@ -75,8 +78,8 @@ function elecRecuperar(e) {
 
 /** Al cargar otra elección los datos de la noche dejan de valer. */
 function elecOlvidar() {
-  const { renombres, senado, camara, bloques, ocultos } = _elec;
-  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos };
+  const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla } = _elec;
+  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla };
   _elecProyeccion = null;
   _elecRef = null;
 }
@@ -959,6 +962,10 @@ function elecRender() {
       panel.innerHTML = `
         ${elecHtmlSistema()}
         ${elecHtmlMarcador()}
+        ${_elec.mapaEnPantalla ? `<section class="elec-mapa" aria-label="Mapa">
+          <div class="elec-mapa-cab"><b>Mapa</b><span class="elec-nota">Se actualiza con cada dato. Pulsa una provincia para ver su reparto.</span>
+            <button type="button" class="elec-link" data-accion="mapa-pantalla" title="Quitar el mapa de la pantalla">Ocultar</button></div>
+          <div id="elec-mapa-hueco"></div></section>` : ''}
         <div class="elec-cuerpo">
           ${elecHtmlLista()}
           ${elecHtmlTarjeta(elecDistrito(_elec.sel))}
@@ -967,6 +974,29 @@ function elecRender() {
     }
   }
   elecRecuperarFoco(panel);
+  elecMapaRepintar();
+}
+
+/* ── Mapa en la pantalla principal ─────────────────────────── */
+
+// El mapa vive en un nodo propio que se vuelve a colgar en su hueco tras cada
+// repintado del panel: así no parpadea, y se redibuja una vez por fotograma.
+let _elecMapaNodo = null;
+let _elecMapaPendiente = 0;
+
+function elecMapaRepintar() {
+  const hueco = select('#elec-mapa-hueco');
+  if (!hueco || typeof mapaPintarEn !== 'function') return;
+  if (!_elecMapaNodo) {
+    _elecMapaNodo = document.createElement('div');
+    _elecMapaNodo.className = 'elec-mapa-cuerpo';
+  }
+  if (_elecMapaNodo.parentNode !== hueco) hueco.appendChild(_elecMapaNodo);
+  if (_elecMapaPendiente) return;
+  _elecMapaPendiente = requestAnimationFrame(() => {
+    _elecMapaPendiente = 0;
+    if (_elecMapaNodo.isConnected) mapaPintarEn(_elecMapaNodo, elecMapaRepintar);
+  });
 }
 
 let _elecUltimoFoco = null;
@@ -1031,7 +1061,10 @@ function elecHtmlSistema() {
   return cab + `<div class="elec-tools" role="toolbar" aria-label="Herramientas de la noche electoral">
       <label class="elec-tool elec-compara" title="Elección con la que se comparan subidas y bajadas, en el panel y en el mapa">Comparar con
         ${elecHtmlSelectCompara('data-accion="compara-eleccion"')}</label>
-      <button type="button" class="elec-tool" data-accion="mapa" title="Mapa por provincias o comunidades, con puntos de escaños">🗺 Mapa</button>
+      <button type="button" class="elec-tool" data-accion="mapa" title="Mapa por provincias o comunidades, con puntos de escaños, en una ventana">🗺 Mapa</button>
+      <label class="elec-tool elec-tool-check" title="Deja el mapa fijo en la pantalla, bajo el marcador">
+        <input type="checkbox" data-accion="mapa-pantalla" ${_elec.mapaEnPantalla ? 'checked' : ''}> Mapa en pantalla
+      </label>
       ${b('partidos', 'Partidos y bloques', 'Lista de partidos con siglas, nombre, color y bloque del pactómetro')}
       ${b('escanos', 'Escaños por provincia', 'Escaños de cada provincia, con los de la elección anterior de base')}
       ${b('filo', 'Escaños en el filo', 'Últimos escaños más ajustados de todas las provincias')}
@@ -1410,6 +1443,7 @@ function elecInit() {
         break;
       }
       case 'pin': elecPin(id); break;
+      case 'mapa-pantalla': if (t.tagName === 'BUTTON') { _elec.mapaEnPantalla = false; elecRender(); } break;
       case 'ver-todos': _elecVerTodos = !_elecVerTodos; elecRender(); break;
       case 'modal': _elecModal = _elecModal === t.dataset.modal ? null : t.dataset.modal; elecRender(); break;
       case 'cerrar-modal': _elecModal = null; elecRender(); break;
@@ -1474,6 +1508,7 @@ function elecInit() {
       elecRender();
     }
     else if (acc === 'proyeccion') { _elec.proyeccion = t.checked; elecRender(); }
+    else if (acc === 'mapa-pantalla') { _elec.mapaEnPantalla = t.checked; elecRender(); }
     else if (acc === 'p-color') { _advPartyColors[t.dataset.party] = t.value; advRun(); }
   });
 

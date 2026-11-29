@@ -169,7 +169,11 @@ async function usar(page, tab) {
         advRun();
         await new Promise(r => setTimeout(r, 300));
         const m = elecDistrito(d.id);
-        const out = { error: null, hechas: r.hechas, escanos: m.results.reduce((s, p) => s + p.seats, 0), total: m.seats,
+        const mapaApagado = !_elec.mapaEnPantalla && !document.querySelector('.elec-mapa');
+        _elec.mapaEnPantalla = true; elecRender();
+        const mapaHueco = !!document.querySelector('#elec-mapa-hueco .elec-mapa-cuerpo');
+        _elec.mapaEnPantalla = false; elecRender();
+        const out = { mapaApagado, mapaHueco, error: null, hechas: r.hechas, escanos: m.results.reduce((s, p) => s + p.seats, 0), total: m.seats,
           tarjeta: !!document.querySelector('.elec-tarjeta .elec-pct'), junts: elecPartidoPorTexto('JUNTS')?.key || '' };
         // Partidos: modificar, eliminar (con sus datos) y volver con las siglas.
         const vox = elecPartidoPorTexto('VOX').key;
@@ -201,6 +205,7 @@ async function usar(page, tab) {
     if (elec.hechas !== 1 || !elec.tarjeta) throw new Error('el modo electoral no aplica la línea de porcentajes');
     if (elec.escanos !== elec.total) throw new Error(`el modo electoral reparte ${elec.escanos} de ${elec.total} escaños en Madrid`);
     if (!/JUNTS/.test(elec.junts)) throw new Error('las siglas «JUNTS» no encuentran a su partido');
+    if (!elec.mapaApagado || !elec.mapaHueco) throw new Error('el mapa en pantalla no viene apagado o no se coloca al encenderlo');
     if (elec.renombrado !== 'Vox prueba') throw new Error('modificar un partido no cambia su nombre');
     if (!elec.voxFuera || !elec.voxVuelve) throw new Error('eliminar un partido no quita sus datos o no vuelve con sus siglas');
     if (!elec.bloque) throw new Error('el bloque puesto en el modo electoral no llega al pactómetro');
