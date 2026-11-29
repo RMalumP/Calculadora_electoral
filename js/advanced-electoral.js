@@ -73,6 +73,8 @@ function elecRecuperar(e) {
   if (!_elec.senado) _elec.senado = { asientos: {}, votos: {} };
   if (!_elec.bloques) _elec.bloques = {};
   if (!Array.isArray(_elec.ocultos)) _elec.ocultos = [];
+  // El puente con la web oficial hay que volver a abrirlo tras recargar.
+  if (_elec.oficial) _elec.oficial.puente = null;
   Object.entries(_elec.bloques).forEach(([k, b]) => elecBloqueAlPactometro(k, b));
   _elecRef = null;
   if (_elec.comparaEleccion) elecCargarReferencia(_elec.comparaEleccion);
@@ -80,8 +82,8 @@ function elecRecuperar(e) {
 
 /** Al cargar otra elección los datos de la noche dejan de valer. */
 function elecOlvidar() {
-  const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar } = _elec;
-  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar };
+  const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, oficial } = _elec;
+  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, oficial };
   _elecProyeccion = null;
   _elecRef = null;
 }
@@ -1075,6 +1077,7 @@ function elecHtmlSistema() {
   if (sen) {
     return cab + `<div class="elec-tools" role="toolbar" aria-label="Herramientas del Senado">
       ${b('partidos', 'Partidos y bloques', 'Lista de partidos con siglas, nombre, color y bloque del pactómetro')}
+      ${b('oficial', '🛰 Datos oficiales', 'Cargar los resultados de la web oficial del escrutinio, por provincia')}
     </div>`;
   }
   return cab + `<div class="elec-tools" role="toolbar" aria-label="Herramientas de la noche electoral">
@@ -1085,6 +1088,7 @@ function elecHtmlSistema() {
         <input type="checkbox" data-accion="mapa-pantalla" ${_elec.mapaEnPantalla ? 'checked' : ''}> Mapa en pantalla
       </label>
       ${b('partidos', 'Partidos y bloques', 'Lista de partidos con siglas, nombre, color y bloque del pactómetro')}
+      ${b('oficial', '🛰 Datos oficiales', 'Cargar los resultados de la web oficial del escrutinio, por provincia')}
       ${b('escanos', 'Escaños por provincia', 'Escaños de cada provincia, con los de la elección anterior de base')}
       ${b('filo', 'Escaños en el filo', 'Últimos escaños más ajustados de todas las provincias')}
       ${b('varias', `Varias provincias${_elec.pins.length ? ` (${_elec.pins.length})` : ''}`, 'Cocientes de las provincias marcadas con chincheta, lado a lado')}
@@ -1284,11 +1288,13 @@ function elecHtmlModal() {
   if (!_elecModal) return '';
   const titulos = {
     partidos: 'Partidos', escanos: 'Escaños por provincia', filo: 'Escaños en el filo',
-    varias: 'Varias provincias', pegar: 'Pegar tabla', instantaneas: 'Instantáneas'
+    varias: 'Varias provincias', pegar: 'Pegar tabla', instantaneas: 'Instantáneas',
+    oficial: 'Datos oficiales'
   };
   const cuerpo = {
     partidos: elecHtmlPartidos, escanos: elecHtmlEscanos, filo: elecHtmlFiloLista,
-    varias: elecHtmlVarias, pegar: elecHtmlPegar, instantaneas: elecHtmlInstantaneas
+    varias: elecHtmlVarias, pegar: elecHtmlPegar, instantaneas: elecHtmlInstantaneas,
+    oficial: typeof elecHtmlOficial === 'function' ? elecHtmlOficial : null
   }[_elecModal];
   if (!cuerpo) return '';
   return `<div class="elec-modal-velo" data-accion="cerrar-modal"></div>
@@ -1496,6 +1502,24 @@ function elecInit() {
       case 'p-cancelar': _elecEditPartido = null; elecRender(); break;
       case 'p-guardar': elecGuardarPartido(t.dataset.party); break;
       case 'p-restaurar': _elec.ocultos = []; elecRender(); break;
+      case 'oficial-abrir': oficialAbrirWeb(); break;
+      case 'oficial-puente-aqui':
+        // El marcador se arrastra a la barra; pulsado aquí no hace nada.
+        e.preventDefault();
+        oficialEstado().avisos = ['Ese botón no se pulsa aquí: arrástralo a la barra de marcadores y púlsalo en la web oficial.'];
+        elecRender();
+        break;
+      case 'oficial-copiar':
+        navigator.clipboard?.writeText(oficialCodigoPuente())
+          .then(() => { oficialEstado().avisos = ['Código copiado. Pégalo en la consola de la web oficial abierta con el botón.']; elecRender(); })
+          .catch(() => { oficialEstado().avisos = ['No se pudo copiar: arrastra el botón a la barra de marcadores.']; elecRender(); });
+        break;
+      case 'oficial-pegar': {
+        const txt = panel.querySelector('.elec-oficial-pegar')?.value || '';
+        try { oficialAplicarVarios([JSON.parse(oficialLimpiar(txt))]); }
+        catch (err) { oficialEstado().avisos = ['Lo pegado no es un JSON válido de la web oficial.']; elecRender(); }
+        break;
+      }
       case 'pegar-aplicar': {
         const r = elecPegarTabla(panel.querySelector('.elec-pegar')?.value);
         advRun();
@@ -1527,6 +1551,7 @@ function elecInit() {
     }
     else if (acc === 'proyeccion') { _elec.proyeccion = t.checked; elecRender(); }
     else if (acc === 'mapa-pantalla') { _elec.mapaEnPantalla = t.checked; elecRender(); }
+    else if (acc === 'oficial-archivo') { if (t.files?.length) oficialCargarArchivos(t.files); }
     else if (acc === 'p-color') { _advPartyColors[t.dataset.party] = t.value; advRun(); }
   });
 

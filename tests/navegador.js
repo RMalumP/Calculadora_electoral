@@ -196,8 +196,26 @@ async function usar(page, tab) {
         for (let i = 0; i < 9; i++) elecSetSenadores(prov.id, pp.key, (elecSenadoresDe(prov.id)[pp.key] || 0) + 1);
         out.senadoTope = elecSenadoresDe(prov.id)[pp.key] === elecAsientosSenado(prov);
         out.congresoIgual = congreso === _advResult.national.map(p => p.seats).join();
+        // Datos oficiales: la lista de partidos y un escrutinio del Senado con
+        // islas (Mallorca + Menorca suman en Baleares) y otro del Congreso.
+        const pct = v => ({ pro: v, def: v });
+        oficialAplicarVarios([
+          { scope: { nivel: 1, id: { eleccion: 3 }, escrutinio: { porcMesasEscrutadas: pct(5) } }, mapa: [
+            { codigo: '071', escrutinio: { partidos: [{ codigo: '7', cargos: pct(2) }, { codigo: '84', cargos: pct(1) }] } },
+            { codigo: '072', escrutinio: { partidos: [{ codigo: '85', cargos: pct(1) }] } }] },
+          { scope: { nivel: 1, id: { eleccion: 2 }, escrutinio: { porcMesasEscrutadas: pct(9) } }, mapa: [
+            { codigo: '28', escrutinio: { porcCensoNocheEscrutado: pct(12), partidos: [{ codigo: '7', porcentaje: pct(40) }, { codigo: '1', porcentaje: pct(30) }] } }] },
+          { elecciones: [
+            { eleccion: 2, convocatoria: { '11-26': { partidos: { 7: { siglas: 'PP', agrupacion: '7' }, 1: { siglas: 'PSOE', agrupacion: '1' } } } } },
+            { eleccion: 3, convocatoria: { '11-26': { partidos: { 7: { siglas: 'PP', agrupacion: '7' },
+              84: { siglas: 'SDP (PSOE, IU)', nombre: 'SENADO DE PROGRESO', agrupacion: '84' }, 85: { siglas: 'SDP (PSOE-IU)', agrupacion: '84' } } } } }] }
+        ]);
+        const bal = _elec.senado.votos[elecProvinciasSenado().find(p => /Balear/i.test(p.name)).id] || {};
+        const sdp = elecPartidoPorTexto('SDP')?.key;
+        out.oficialSenado = bal[pp.key] === 2 && bal[sdp] === 2;
+        out.oficialCongreso = _advEdits[d.id].pct[pp.key] === 40 && _elec.escrutado[d.id] === 12;
         _elec.camara = 'congreso';
-        for (const modal of ['partidos', 'escanos', 'filo', 'varias', 'pegar', 'instantaneas']) { _elecModal = modal; elecRender(); }
+        for (const modal of ['partidos', 'escanos', 'filo', 'varias', 'pegar', 'instantaneas', 'oficial']) { _elecModal = modal; elecRender(); }
         _elecVerBloques = true; _elecEditPartido = pp.key; _elecModal = 'partidos'; elecRender(); _elecVerBloques = false; _elecEditPartido = null;
         _elecModal = null; _elec.proyeccion = true; elecRender(); _elec.proyeccion = false;
         advPctSalir(); advSetMode('simple');
@@ -214,6 +232,8 @@ async function usar(page, tab) {
     if (!elec.voxFuera || !elec.voxVuelve) throw new Error('eliminar un partido no quita sus datos o no vuelve con sus siglas');
     if (!elec.bloque) throw new Error('el bloque puesto en el modo electoral no llega al pactómetro');
     if (!elec.senadoTope || !elec.congresoIgual) throw new Error('el Senado rápido pasa de los escaños en juego o toca el Congreso');
+    if (!elec.oficialSenado) throw new Error('los datos oficiales del Senado no suman las islas o no juntan la agrupación');
+    if (!elec.oficialCongreso) throw new Error('los datos oficiales del Congreso no ponen el % y el escrutado de la provincia');
   } else if (tab === 'map') {
     await page.waitForFunction(() => document.querySelectorAll('#mapa-lienzo svg path').length > 20, { timeout: 60000 });
   } else if (tab === 'systems') {
