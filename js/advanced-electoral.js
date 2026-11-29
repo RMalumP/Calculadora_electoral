@@ -51,7 +51,9 @@ function elecEstadoVacio() {
     ocultos: [],
     // Mapa fijo en la pantalla principal, bajo el marcador. Apagado de serie:
     // el mapa también se puede abrir en su ventana con «🗺 Mapa».
-    mapaEnPantalla: false
+    mapaEnPantalla: false,
+    // El mapa sólo con el escrutinio, sin subidas, bajadas ni vuelcos.
+    mapaSinComparar: false
   };
 }
 
@@ -78,8 +80,8 @@ function elecRecuperar(e) {
 
 /** Al cargar otra elección los datos de la noche dejan de valer. */
 function elecOlvidar() {
-  const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla } = _elec;
-  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla };
+  const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar } = _elec;
+  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar };
   _elecProyeccion = null;
   _elecRef = null;
 }
@@ -927,11 +929,28 @@ function elecAbrirMapa(btn) {
 }
 
 /** Desplegable «Comparar con» (lo usan el panel y la ventana del mapa). */
-function elecHtmlSelectCompara(attr) {
+/** `conNinguna`: el del mapa, que además deja quitar la comparación. */
+function elecHtmlSelectCompara(attr, conNinguna = false) {
   const base = _advParties?.eleccion?.key;
-  const actual = _elec.comparaEleccion || String(base || '');
-  return `<select ${attr} aria-label="Elección con la que comparar">${elecConvocatorias().map(e =>
+  const ninguna = conNinguna && _elec.mapaSinComparar;
+  const actual = ninguna ? '' : (_elec.comparaEleccion || String(base || ''));
+  return `<select ${attr} aria-label="Elección con la que comparar">${conNinguna
+    ? `<option value="${ELEC_SIN_COMPARAR}"${ninguna ? ' selected' : ''}>Sin comparar (solo el escrutinio)</option>` : ''}${elecConvocatorias().map(e =>
     `<option value="${advEscape(e.key)}"${String(e.key) === actual ? ' selected' : ''}>${advEscape(advElectionLabel(e))}${String(e.key) === String(base) ? ' (base)' : ''}</option>`).join('')}</select>`;
+}
+
+const ELEC_SIN_COMPARAR = '__sin-comparar';
+
+/** ¿El mapa enseña sólo el escrutinio, sin comparar con otra elección? */
+function elecMapaSinComparar() {
+  return elecActivo() && !!_elec.mapaSinComparar;
+}
+
+/** Cambio en el «Comparar con» del mapa. */
+function elecMapaCompara(valor) {
+  _elec.mapaSinComparar = valor === ELEC_SIN_COMPARAR;
+  if (_elec.mapaSinComparar) { if (typeof mapaRepintarTodo === 'function') mapaRepintarTodo(); return; }
+  elecSetComparaEleccion(valor);
 }
 
 /* ── Pintado ───────────────────────────────────────────────── */
