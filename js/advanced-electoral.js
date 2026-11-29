@@ -371,15 +371,30 @@ function elecColor(p) {
 }
 
 /** Orden estable de la tarjeta: el de la elección anterior y luego los nuevos. */
+let _elecOrdenTecleo = null;   // { id, keys }: orden congelado mientras se teclean % en la tarjeta
+
+/**
+ * Orden de la tabla de una provincia: por los votos de ahora (y, a igualdad,
+ * por los de la elección anterior, que es lo que ordena las que aún no tienen
+ * datos). Mientras se teclean % a mano el orden se queda quieto, para que las
+ * filas no salten debajo del cursor.
+ */
 function elecOrdenPartidos(d) {
   const ant = elecAnterior(d.id);
   const votosAnt = k => ant?.partyVotes.get(k) || 0;
   const orden = (_advEdits[d.id]?.orden) || [];
-  return [...d.results].sort((a, b) => {
+  const tecleando = _elecFoco?.k?.startsWith(`pct|${d.id}|`);
+  if (tecleando && _elecOrdenTecleo?.id === d.id) {
+    const pos = new Map(_elecOrdenTecleo.keys.map((k, i) => [k, i]));
+    return [...d.results].sort((a, b) => (pos.get(a.key) ?? 1e6) - (pos.get(b.key) ?? 1e6));
+  }
+  const res = [...d.results].sort((a, b) => {
     const ia = orden.indexOf(a.key), ib = orden.indexOf(b.key);
     if (ia >= 0 || ib >= 0) return (ia < 0 ? 1e6 : ia) - (ib < 0 ? 1e6 : ib);
-    return votosAnt(b.key) - votosAnt(a.key);
+    return (b.votes || 0) - (a.votes || 0) || votosAnt(b.key) - votosAnt(a.key);
   });
+  _elecOrdenTecleo = { id: d.id, keys: res.map(p => p.key) };
+  return res;
 }
 
 /**
