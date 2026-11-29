@@ -83,7 +83,8 @@ function elecRecuperar(e) {
 /** Al cargar otra elección los datos de la noche dejan de valer. */
 function elecOlvidar() {
   const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, oficial } = _elec;
-  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, oficial };
+  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar,
+            oficial: oficial ? { ...oficial, ultima: null } : undefined };
   _elecProyeccion = null;
   _elecRef = null;
 }
@@ -1124,11 +1125,18 @@ function elecHtmlMarcador() {
   const barra = filas.filter(p => p.seats > 0).map(p =>
     `<span class="elec-barra-seg" style="width:${p.seats / total * 100}%;background:${elecColor(p)}" title="${advEscape(p.siglas || p.name)}: ${p.seats}"></span>`).join('');
   const escrutados = conDatos.map(d => Number(_elec.escrutado[d.id]) || 0);
-  const mediaEsc = escrutados.length ? escrutados.reduce((a, b) => a + b, 0) / escrutados.length : 0;
+  // Media ponderada por el tamaño de cada provincia (votos válidos de la base):
+  // la media simple daba el mismo peso a Soria que a Madrid y salía de más,
+  // porque las pequeñas se escrutan antes. Con datos oficiales, su cifra.
+  const pesos = conDatos.map(d => Number(d.validVotes) || 1);
+  const sumaPesos = pesos.reduce((a, b) => a + b, 0);
+  const oficial = _elec.oficial?.ultima?.congreso;
+  const mediaEsc = oficial != null ? oficial
+    : sumaPesos ? escrutados.reduce((a, v, i) => a + v * pesos[i], 0) / sumaPesos : 0;
 
   return `<section class="elec-marcador" aria-label="Marcador">
     <div class="elec-marcador-cab">
-      <span><b>${conDatos.length}</b> de ${ds.length} con datos${escrutados.some(Boolean) ? ` · escrutado medio ${elecFmtPct(mediaEsc)} %` : ''}</span>
+      <span><b>${conDatos.length}</b> de ${ds.length} con datos${escrutados.some(Boolean) || oficial != null ? ` · ${oficial != null ? 'escrutado (oficial)' : 'escrutado'} ${elecFmtPct(mediaEsc)} %` : ''}</span>
       <span>Mayoría absoluta: <b>${may}</b>${comp ? ` · comparando con las <b>${advEscape(comp.hora)}</b> <button type="button" class="elec-link" data-accion="no-comparar">quitar</button>` : ''}</span>
     </div>
     <div class="elec-barra">${barra}<span class="elec-barra-may" style="left:${may / total * 100}%"></span></div>
