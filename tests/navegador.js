@@ -232,6 +232,10 @@ async function usar(page, tab) {
         _elec.camara = 'congreso';
         for (const modal of ['partidos', 'escanos', 'filo', 'varias', 'pegar', 'instantaneas', 'oficial']) { _elecModal = modal; elecRender(); }
         _elecVerBloques = true; _elecEditPartido = pp.key; _elecModal = 'partidos'; elecRender(); _elecVerBloques = false; _elecEditPartido = null;
+        // La lista de partidos se filtra por cámara (el Senado de arriba tiene senadores del PP).
+        _elecPartidosFiltro = 'senado'; elecRender();
+        out.filtroSenado = [...document.querySelectorAll('.elec-partidos tbody tr td:nth-child(2)')].some(td => td.textContent.trim() === (pp.siglas || pp.key));
+        _elecPartidosFiltro = 'todos'; elecRender(); _elecPartidosFiltro = null;
         _elecModal = null; _elec.proyeccion = true; elecRender(); _elec.proyeccion = false;
         advPctSalir(); advSetMode('simple');
         await new Promise(r => setTimeout(r, 300));
@@ -247,6 +251,7 @@ async function usar(page, tab) {
     if (!elec.voxFuera || !elec.voxVuelve) throw new Error('eliminar un partido no quita sus datos o no vuelve con sus siglas');
     if (!elec.bloque) throw new Error('el bloque puesto en el modo electoral no llega al pactómetro');
     if (!elec.senadoTope || !elec.congresoIgual) throw new Error('el Senado rápido pasa de los escaños en juego o toca el Congreso');
+    if (!elec.filtroSenado) throw new Error('el filtro «Senado» de la lista de partidos no enseña a los que tienen senadores');
     if (!elec.juntar) throw new Error('meter un partido dentro de otro no le suma sus votos');
     if (!elec.panelSin) throw new Error('el panel no deja quitar la comparación con otra elección');
     if (!elec.mapaSel) throw new Error('pinchar una provincia en el mapa no la abre abajo');

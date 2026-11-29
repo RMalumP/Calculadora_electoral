@@ -346,6 +346,8 @@ input.elec-pct.changed { border-color: var(--accent); background: var(--accent-p
   .elec-sen-grid { grid-template-columns: 1fr 1fr; }
   .elec-p-acciones .elec-btn { padding: 5px 8px; }
   .elec-p-txt { display: none; }
+  .elec-partidos .elec-p-dentro-sel { max-width: 76px; width: 76px; }
+  .elec-partidos td { font-size: 0.78rem; }
   .elec-partidos th:nth-child(4) { display: table-cell; }
   .elec-partidos th.elec-t-votos { display: none; }
   .elec-p-acciones .elec-btn { display: block; }
@@ -389,3 +391,5 @@ input.elec-pct.changed { border-color: var(--accent); background: var(--accent-p
 }
 .elec-tabla tr.elec-fila-dentro td { background: var(--row-alt); }
 .elec-tabla tr.elec-fila-dentro .elec-t-part { padding-left: 18px; }
+.elec-p-filtro { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 4px; }
+.elec-p-filtro .adv-mode { flex: none; }
