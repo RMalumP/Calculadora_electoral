@@ -27,7 +27,8 @@ let _elecNuevoPartido = null;    // siglas pendientes de dar de alta en la tarje
 let _elecVerTodos = false;       // la tarjeta enseña todas las candidaturas
 let _elecBusca = '';
 let _elecVerBloques = false;
-let _elecMarcadorTodos = false;  // el marcador enseña también los que no tienen escaño
+let _elecMarcadorTodos = false;
+let _elecPartidosFiltro = null;  // lista de partidos: 'congreso' | 'senado' | 'todos' (null = la cámara abierta)  // el marcador enseña también los que no tienen escaño
 let _elecEditPartido = null;   // clave del partido que se está modificando en la lista
 
 function elecEstadoVacio() {
@@ -1388,9 +1389,24 @@ function elecHtmlPartidos() {
   ds.forEach(d => Object.keys(_advEdits[d.id]?.pct || {}).forEach(k => presencia.set(k, (presencia.get(k) || 0) + 1)));
   const antVotos = new Map((_advPristine?.national || []).map(p => [p.key, p.votes]));
   const quitados = new Set(_elec.ocultos || []);
-  const ps = elecPartidos().filter(p => !quitados.has(p.key))
-    .sort((a, b) => (antVotos.get(b.key) || 0) - (antVotos.get(a.key) || 0));
+  // Senado: provincias con senadores y senadores de cada partido.
+  const senProv = new Map(), senTot = new Map();
+  Object.values(_elec.senado?.votos || {}).forEach(v => Object.entries(v).forEach(([k, n]) => {
+    if (!n) return;
+    senProv.set(k, (senProv.get(k) || 0) + 1);
+    senTot.set(k, (senTot.get(k) || 0) + n);
+  }));
+  const filtro = _elecPartidosFiltro || (_elec.camara === 'senado' ? 'senado' : 'congreso');
+  const sen = filtro === 'senado';
+  // Un partido sin datos en ninguna cámara (recién creado) sale en las dos.
+  const sinDatos = k => !antVotos.get(k) && !presencia.get(k) && !senProv.get(k);
+  const enFiltro = p => filtro === 'todos' || sinDatos(p.key)
+    || (sen ? senProv.has(p.key) : (antVotos.get(p.key) > 0 || presencia.has(p.key)));
+  const ps = elecPartidos().filter(p => !quitados.has(p.key) && enFiltro(p))
+    .sort((a, b) => (sen ? (senTot.get(b.key) || 0) - (senTot.get(a.key) || 0) : 0)
+      || (antVotos.get(b.key) || 0) - (antVotos.get(a.key) || 0));
   const ocultos = elecPartidos().filter(p => quitados.has(p.key));
+  const botonFiltro = (f, txt) => `<button type="button" class="adv-mode-btn${filtro === f ? ' active' : ''}" data-accion="p-filtro" data-filtro="${f}" aria-pressed="${filtro === f}">${txt}</button>`;
   return `<p class="elec-nota">Al escribir unas siglas en una provincia sale el nombre y el color de aquí. Cambiar el nombre o las siglas de un partido de la base
       sirve para <b>enlazarlo</b> con su sucesor: conserva su resultado anterior para comparar y proyectar.
       En <b>Dentro de</b> eliges un partido mayor: el pequeño cuenta con él en todas las provincias (Congreso, Senado y comparación).</p>
@@ -1400,10 +1416,15 @@ function elecHtmlPartidos() {
       <input type="color" class="elec-np-color" value="${PALETTE[Object.keys(_advCustomParties).length % PALETTE.length]}" aria-label="Color">
       <button type="button" class="elec-btn elec-btn-mini" data-accion="np-crear">Añadir</button>
     </div>
+    <div class="elec-p-filtro">
+      <div class="adv-mode" role="group" aria-label="Qué partidos ver">${botonFiltro('congreso', 'Congreso')}${botonFiltro('senado', 'Senado')}${botonFiltro('todos', 'Todos')}</div>
+      <span class="elec-nota">${ps.length} partido${ps.length === 1 ? '' : 's'}${sen ? ' con senadores metidos' : filtro === 'congreso' ? ' del Congreso' : ''}</span>
+    </div>
     <button type="button" class="elec-link elec-bloques-toggle" data-accion="ver-bloques" aria-expanded="${!!_elecVerBloques}">${_elecVerBloques ? '▼' : '▶'} Bloques del pactómetro (${advEscape(elecEtiquetasBloques().left)} / ${advEscape(elecEtiquetasBloques().right)})</button>
     ${_elecVerBloques ? '<p class="elec-nota">Son los mismos bloques del pactómetro: lo que marques aquí sale allí al usar la calculadora avanzada como fuente, y al revés.</p>' : ''}
     <div class="elec-tabla-scroll"><table class="elec-tabla elec-partidos">
-      <thead><tr><th>Color</th><th>Siglas</th><th>Nombre</th>${_elecVerBloques ? '<th>Bloque</th>' : ''}<th title="Partido mayor en el que cuenta">Dentro de</th><th class="elec-t-votos" title="Provincias con % metido">Prov.</th><th class="elec-t-votos" title="Votos en la elección base">Base</th><th></th></tr></thead>
+      <thead><tr><th>Color</th><th>Siglas</th><th>Nombre</th>${_elecVerBloques ? '<th>Bloque</th>' : ''}<th title="Partido mayor en el que cuenta">Dentro de</th>${sen ? '<th class="elec-t-votos" title="Provincias con senadores">Prov.</th><th class="elec-t-votos" title="Senadores metidos">Senad.</th>'
+          : '<th class="elec-t-votos" title="Provincias con % metido">Prov.</th><th class="elec-t-votos" title="Votos en la elección base">Base</th>'}<th></th></tr></thead>
       <tbody>${ps.map(p => {
         const k = advEscape(p.key);
         const nom = advEscape(p.siglas || p.name);
@@ -1424,8 +1445,9 @@ function elecHtmlPartidos() {
           ${_elecVerBloques ? `<td class="elec-bloque-btns">${['left', 'right'].map(l => `<button type="button" class="elec-bloque-btn${elecBloqueDe(p) === l ? ' on' : ''}"
               data-accion="bloque" data-bloque="${l}" data-party="${k}">${advEscape(elecEtiquetasBloques()[l])}</button>`).join('')}</td>` : ''}
           <td class="elec-p-dentro">${elecHtmlSelectDentro(p, ps)}</td>
-          <td class="elec-t-votos">${presencia.get(p.key) || ''}</td>
-          <td class="elec-t-votos">${antVotos.get(p.key) ? advNum(antVotos.get(p.key)) : _elec.juntos?.[p.key] ? 'en el mayor' : 'nuevo'}</td>
+          ${sen ? `<td class="elec-t-votos">${senProv.get(p.key) || ''}</td><td class="elec-t-votos">${senTot.get(p.key) || ''}</td>`
+            : `<td class="elec-t-votos">${presencia.get(p.key) || ''}</td>
+          <td class="elec-t-votos">${antVotos.get(p.key) ? advNum(antVotos.get(p.key)) : _elec.juntos?.[p.key] ? 'en el mayor' : 'nuevo'}</td>`}
           <td class="elec-p-acciones">${acciones}</td>
         </tr>`;
       }).join('')}</tbody></table></div>
@@ -1530,6 +1552,7 @@ function elecInit() {
       case 'camara': _elec.camara = t.dataset.camara === 'senado' ? 'senado' : 'congreso'; _elecModal = null; _elecVerTodos = false; elecRender(); break;
       case 'mapa': elecAbrirMapa(t); break;
       case 'ver-bloques': _elecVerBloques = !_elecVerBloques; elecRender(); break;
+      case 'p-filtro': _elecPartidosFiltro = t.dataset.filtro; _elecEditPartido = null; elecRender(); break;
       case 'marcador-todos': _elecMarcadorTodos = !_elecMarcadorTodos; elecRender(); break;
       case 'bloque': elecSetBloque(t.dataset.party, t.dataset.bloque); break;
       case 'sen-sel': _elec.senadoSel = id; _elecVerTodos = false; elecRender(); break;
