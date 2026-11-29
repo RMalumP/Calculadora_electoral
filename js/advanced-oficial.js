@@ -114,7 +114,8 @@ function oficialFilas(json) {
     escanos: _ofPro(esc?.cargos) || 0,
     partidos: (esc?.partidos || []).map(p => ({
       codigo: String(p.codigo), votos: _ofPro(p.votos), pct: _ofPro(p.porcentaje), cargos: _ofPro(p.cargos)
-    }))
+    })),
+    resumen: oficialResumen(esc)
   });
   const filas = [];
   const s = json.scope;
@@ -126,6 +127,39 @@ function oficialFilas(json) {
   }
   (json.mapa || []).forEach(m => { if (m && m.escrutinio) filas.push(fila(m.codigo, m.nombre, m.escrutinio)); });
   return filas;
+}
+
+/** Recuento absoluto de un ámbito: votantes, válidos, blancos, nulos… */
+function oficialResumen(esc) {
+  if (!esc) return null;
+  return {
+    censo: _ofPro(esc.censoNocheEscrutado), contados: _ofPro(esc.votosTotales), validos: _ofPro(esc.votosValidos),
+    blancos: _ofPro(esc.votosBlancos), nulos: _ofPro(esc.votosNulos), abstencion: _ofPro(esc.abstencion),
+    participacion: _ofPro(esc.participacion)
+  };
+}
+
+/**
+ * Votos reales (escrutados) por partido de un ámbito, con las claves de la
+ * calculadora. Los que no están en la lista se guardan con sus siglas
+ * oficiales, sin darlos de alta (el ámbito nacional trae más de 80).
+ */
+function oficialVotosReales(lista, partidos) {
+  const out = {};
+  const ocultos = [...(_elec.ocultos || [])];
+  (lista || []).forEach(p => {
+    const votos = Number(p.votos) || 0;
+    if (!(votos > 0)) return;
+    const info = partidos?.get(String(p.codigo));
+    if (!info) return;
+    const c = (!/[()]/.test(info.siglas) && elecPartidoPorTexto(info.siglas)) || (info.grupo && elecPartidoPorTexto(info.grupo.siglas));
+    const k = c ? c.key : `of:${info.grupo?.siglas || info.siglas}`;
+    const x = out[k] || (out[k] = { votos: 0, siglas: c ? null : (info.grupo?.siglas || info.siglas), color: c ? null : (info.grupo?.color || info.color) });
+    x.votos += votos;
+  });
+  // Buscar no debe devolver a la lista los partidos quitados a mano.
+  _elec.ocultos = ocultos;
+  return out;
 }
 
 /** Código de provincia de una fila: las islas («071», «384») van a su provincia. */
@@ -194,6 +228,11 @@ function oficialAplicarCongreso(json, partidos, lote) {
       entry.pct[c.key] = Math.min(100, (entry.pct[c.key] || 0) + p.pct);
     });
     if (f.escrutado > 0) _elec.escrutado[d.id] = Math.min(100, f.escrutado);
+    // Votos reales para el cuadro de totales (sólo con todas las candidaturas).
+    if (f.completo && f.resumen) {
+      if (!est.real) est.real = { prov: {} };
+      est.real.prov[d.id] = { resumen: f.resumen, partidos: oficialVotosReales(f.partidos, partidos) };
+    } else if (est.real?.prov) delete est.real.prov[d.id];
     if (f.escanos > 0) {
       const original = advOriginalSeats(d.id);
       if (original != null && f.escanos === original) delete entry.seats;
@@ -233,6 +272,11 @@ function oficialAplicar(json, lote) {
     if (!_elec.fijado) throw new Error('Fija antes el sistema del modo electoral.');
     const propio = lote || oficialLoteNuevo();
     oficialAplicarCongreso(json, partidos[eleccion] || partidos[2], propio);
+    if (nacional && json.scope?.escrutinio) {
+      if (!est.real) est.real = { prov: {} };
+      const lista = (json.scope.escrutinio.partidos || []).map(p => ({ codigo: String(p.codigo), votos: _ofPro(p.votos) }));
+      est.real.nacional = { resumen: oficialResumen(json.scope.escrutinio), partidos: oficialVotosReales(lista, partidos[eleccion] || partidos[2]) };
+    }
     propio.congreso = true;
     txt = lote ? null : oficialTextoCongreso(propio);
     if (!lote) advRun();
