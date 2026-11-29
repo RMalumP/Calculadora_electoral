@@ -346,8 +346,10 @@ function elecEliminarPartido(key) {
   if (custom) {
     delete _advCustomParties[key];
     delete _advPartyColors[key];
-  } else if (!_elec.ocultos.includes(key)) {
-    _elec.ocultos.push(key);
+  } else {
+    if (!_elec.ocultos.includes(key)) _elec.ocultos.push(key);
+    // Si vuelve (al escribir sus siglas), que vuelva con su nombre de la base.
+    delete _elec.renombres[key];
   }
   if (_elecEditPartido === key) _elecEditPartido = null;
   elecAviso(`${nombre} quitado`);
@@ -1759,6 +1761,11 @@ function elecInit() {
       case 'cancelar-partido': _elecNuevoPartido = null; elecRender(); break;
       case 'np-crear': {
         const sig = panel.querySelector('.elec-np-sig')?.value;
+        // Las siglas de un partido de la base que se había renombrado: se le
+        // devuelve su nombre (escribir «PACMA» deshace «PACMA → AA»).
+        const base = advAllParties().find(q => !_advCustomParties[q.key] && _elec.renombres?.[q.key]
+          && (elecNorm(q.siglas) === elecNorm(sig) || elecNorm(q.key) === elecNorm(sig)));
+        if (base) { delete _elec.renombres[base.key]; elecMostrarPartido(base); advRun(); break; }
         const p = elecCrearPartido(sig, panel.querySelector('.elec-np-nom')?.value, panel.querySelector('.elec-np-color')?.value);
         if (p) advRun();
         break;
