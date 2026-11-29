@@ -105,7 +105,9 @@ function oficialFilas(json) {
   const fila = (codigo, nombre, esc) => ({
     codigo: String(codigo || ''),
     nombre: nombre || '',
-    escrutado: _ofPro(esc?.porcMesasEscrutadas) || _ofPro(esc?.porcCensoNocheEscrutado) || 0,
+    // «Escrutado» de la web oficial = % del censo escrutado (no el de mesas,
+    // que va unos puntos por delante porque las mesas pequeñas acaban antes).
+    escrutado: _ofPro(esc?.porcCensoNocheEscrutado) || _ofPro(esc?.porcMesasEscrutadas) || 0,
     completo: false,
     partidos: (esc?.partidos || []).map(p => ({
       codigo: String(p.codigo), votos: _ofPro(p.votos), pct: _ofPro(p.porcentaje), cargos: _ofPro(p.cargos)
@@ -200,7 +202,7 @@ function oficialAplicar(json) {
   if (!partidos) throw new Error('Falta la lista de partidos (getPartidosColorAgrup): cárgala primero.');
   const est = oficialEstado();
   const fecha = json.scope?.escrutinio?.fecha?.pro || '';
-  const nac = _ofPro(json.scope?.escrutinio?.porcMesasEscrutadas);
+  const nac = _ofPro(json.scope?.escrutinio?.porcCensoNocheEscrutado) || _ofPro(json.scope?.escrutinio?.porcMesasEscrutadas);
   let txt;
   if (eleccion === 3) {
     const n = oficialAplicarSenado(json, partidos[3]);
