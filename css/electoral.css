@@ -216,6 +216,8 @@ input.elec-pct.changed { border-color: var(--accent); background: var(--accent-p
 .elec-coef td.gana { background: var(--accent-pale); color: var(--text); font-weight: 600; }
 .elec-coef td.ultimo { outline: 2px solid var(--accent); outline-offset: -2px; }
 .elec-coef td.aspirante { outline: 2px dashed #b3261e; outline-offset: -2px; color: #b3261e; }
+.elec-coef tr.bloq th, .elec-coef tr.bloq td { opacity: 0.55; font-weight: 400; }
+.elec-coef tr.bloq .elec-t-barrera { margin-left: 4px; }
 
 /* Ventanas */
 .elec-modal-velo { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 900; }

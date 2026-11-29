@@ -109,6 +109,9 @@ function oficialFilas(json) {
     // que va unos puntos por delante porque las mesas pequeñas acaban antes).
     escrutado: _ofPro(esc?.porcCensoNocheEscrutado) || _ofPro(esc?.porcMesasEscrutadas) || 0,
     completo: false,
+    // Escaños en juego de la circunscripción (pueden cambiar de una elección
+    // a otra: Madrid pasa de 37 a 38 en 2026).
+    escanos: _ofPro(esc?.cargos) || 0,
     partidos: (esc?.partidos || []).map(p => ({
       codigo: String(p.codigo), votos: _ofPro(p.votos), pct: _ofPro(p.porcentaje), cargos: _ofPro(p.cargos)
     }))
@@ -191,6 +194,11 @@ function oficialAplicarCongreso(json, partidos, lote) {
       entry.pct[c.key] = Math.min(100, (entry.pct[c.key] || 0) + p.pct);
     });
     if (f.escrutado > 0) _elec.escrutado[d.id] = Math.min(100, f.escrutado);
+    if (f.escanos > 0) {
+      const original = advOriginalSeats(d.id);
+      if (original != null && f.escanos === original) delete entry.seats;
+      else entry.seats = f.escanos;
+    }
     hechas++;
   });
   return { hechas, parciales };
