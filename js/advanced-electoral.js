@@ -59,7 +59,10 @@ function elecEstadoVacio() {
     // Lo mismo en el panel (marcador y tarjeta): sin ▲▼ ni columna «Ant.».
     panelSinComparar: false,
     // Partidos que cuentan dentro de otro mayor: { pequeño: mayor }.
-    juntos: {}
+    juntos: {},
+    // Cuadro extra con los totales: null | 'ccaa' | 'nacional' | 'ambos'.
+    agregados: null,
+    agregadoCcaa: null
   };
 }
 
@@ -89,8 +92,8 @@ function elecRecuperar(e) {
 
 /** Al cargar otra elección los datos de la noche dejan de valer. */
 function elecOlvidar() {
-  const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar, juntos, oficial } = _elec;
-  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar, juntos,
+  const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar, juntos, oficial, agregados, agregadoCcaa } = _elec;
+  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar, juntos, agregados, agregadoCcaa,
             oficial: oficial ? { ...oficial, ultima: null } : undefined };
   _elecProyeccion = null;
   _elecRef = null;
@@ -189,12 +192,14 @@ function elecRefDistrito(d) {
       x.votos.forEach((n, s) => { const k = elecDentroDe(elecClaveDe(s)); votos.set(k, (votos.get(k) || 0) + n); });
     });
     if (!hay) return null;
-    return { escanos, pct: k => validos ? (votos.get(k) || 0) / validos * 100 : 0, tiene: k => votos.has(k) };
+    return { escanos, validos, votos, pct: k => validos ? (votos.get(k) || 0) / validos * 100 : 0, tiene: k => votos.has(k) };
   }
   const a = elecAnterior(d.id);
   if (!a) return null;
   return {
     escanos: new Map(a.results.map(p => [p.key, p.seats])),
+    validos: a.validVotes || 0,
+    votos: a.partyVotes,
     pct: k => a.validVotes ? (a.partyVotes.get(k) || 0) / a.validVotes * 100 : 0,
     tiene: k => a.partyVotes.has(k)
   };
@@ -1038,6 +1043,7 @@ function elecRender() {
           ${elecHtmlLista()}
           ${elecHtmlTarjeta(elecDistrito(_elec.sel))}
         </div>
+        ${elecHtmlAgregados()}
         ${elecHtmlModal()}`;
     }
   }
@@ -1138,6 +1144,9 @@ function elecHtmlSistema() {
       <button type="button" class="elec-tool" data-accion="mapa" title="Mapa por provincias o comunidades, con puntos de escaños, en una ventana">🗺 Mapa</button>
       <label class="elec-tool elec-tool-check" title="Deja el mapa fijo en la pantalla, bajo el marcador">
         <input type="checkbox" data-accion="mapa-pantalla" ${_elec.mapaEnPantalla ? 'checked' : ''}> Mapa en pantalla
+      </label>
+      <label class="elec-tool elec-tool-check" title="Cuadro extra con los resultados sumados por comunidad, nacionales o los dos">
+        <input type="checkbox" data-accion="agregados" ${_elec.agregados ? 'checked' : ''}> Σ Totales
       </label>
       ${b('partidos', 'Partidos y bloques', 'Lista de partidos con siglas, nombre, color y bloque del pactómetro')}
       ${b('oficial', '🛰 Datos oficiales', 'Cargar los resultados de la web oficial del escrutinio, por provincia')}
@@ -1366,6 +1375,117 @@ function elecHtmlTarjeta(d) {
   </section>`;
 }
 
+/* ── Totales por comunidad y nacional ──────────────────────── */
+
+const ELEC_AGREGADOS = [['ccaa', 'Comunidad'], ['nacional', 'Nacional'], ['ambos', 'Los dos']];
+
+function elecComunidades() {
+  return [...new Set(elecDistritos().map(d => d.ccaaName).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+/** La comunidad del cuadro: la elegida, o la de la provincia abierta. */
+function elecComunidadAgregada() {
+  const cs = elecComunidades();
+  if (_elec.agregadoCcaa && cs.includes(_elec.agregadoCcaa)) return _elec.agregadoCcaa;
+  return elecDistrito(_elec.sel)?.ccaaName || cs[0] || '';
+}
+
+/**
+ * Suma de un grupo de provincias. Los votos y el % salen de las que tienen
+ * datos (como en el marcador); los escaños, de todas.
+ */
+function elecAgregar(ds) {
+  const conDatos = ds.filter(d => elecTieneDatos(d.id));
+  const partidos = new Map();
+  const de = p => {
+    let x = partidos.get(p.key);
+    if (!x) { x = { key: p.key, name: p.name, siglas: p.siglas, color: p.color, votes: 0, seats: 0, antVotos: 0, antEsc: 0 }; partidos.set(p.key, x); }
+    return x;
+  };
+  const antVotos = new Map(), antEsc = new Map();
+  let validos = 0, validosAnt = 0, total = 0, peso = 0, escr = 0;
+  ds.forEach(d => {
+    total += d.seats + (d.bonoSeats || 0);
+    d.results.forEach(p => { if (p.seats > 0) de(p).seats += p.seats; });
+    const w = Number(elecAnterior(d.id)?.validVotes) || Number(d.validVotes) || 1;
+    peso += w; escr += w * (Number(_elec.escrutado[d.id]) || 0);
+  });
+  const sinComp = !!_elec.panelSinComparar;
+  conDatos.forEach(d => {
+    validos += d.validVotes || 0;
+    d.results.forEach(p => { if (p.votes > 0) de(p).votes += p.votes; });
+    const ref = sinComp ? null : elecRefDistrito(d);
+    if (!ref) return;
+    validosAnt += ref.validos || 0;
+    ref.votos.forEach((n, k) => antVotos.set(k, (antVotos.get(k) || 0) + n));
+    ref.escanos.forEach((n, k) => antEsc.set(k, (antEsc.get(k) || 0) + n));
+  });
+  // Los que sacaron escaño antes y ahora no tienen votos también salen.
+  const metas = new Map(elecPartidos().map(p => [p.key, p]));
+  antEsc.forEach((n, k) => { if (n > 0 && !partidos.has(k)) de(metas.get(k) || { key: k, name: k, siglas: k }); });
+  partidos.forEach(x => { x.antVotos = antVotos.get(x.key) || 0; x.antEsc = antEsc.get(x.key) || 0; });
+  const lista = [...partidos.values()].map(x => ({
+    ...x,
+    pct: validos ? x.votes / validos * 100 : 0,
+    antPct: validosAnt ? x.antVotos / validosAnt * 100 : 0
+  })).sort((a, b) => b.seats - a.seats || b.votes - a.votes);
+  return { conDatos: conDatos.length, provincias: ds.length, validos, total, escrutado: peso ? escr / peso : 0, lista, hayAnt: validosAnt > 0 };
+}
+
+function elecHtmlAgregado(nombre, ds, oficial) {
+  const a = elecAgregar(ds);
+  const sinComp = !!_elec.panelSinComparar;
+  const ant = !sinComp && a.hayAnt;
+  const visibles = a.lista.filter(p => p.seats > 0 || p.pct >= 1 || (ant && p.antEsc > 0));
+  const otros = Math.max(0, 100 - visibles.reduce((s, p) => s + p.pct, 0));
+  const asignados = a.lista.reduce((s, p) => s + p.seats, 0);
+  const escr = oficial != null ? oficial : a.escrutado;
+  const fila = p => `<tr>
+      <td class="elec-t-part"><span class="elec-sw" style="background:${elecColor(p)}"></span><b>${advEscape(p.siglas || p.name)}</b>
+        <span class="elec-t-nom">${advEscape(p.siglas && p.name !== p.siglas ? p.name : '')}</span></td>
+      <td class="elec-t-pct">${elecFmtPct(p.pct)} %</td>
+      ${sinComp ? '' : `<td class="elec-t-ant">${ant ? elecFmtPct(p.antPct) : ''}</td>`}
+      <td class="elec-t-votos">${advNum(p.votes)}</td>
+      <td class="elec-t-esc">${p.seats > 0 ? `<span class="adv-seat-badge" style="background:${colorLegibleParaBlanco(elecColor(p))}">${p.seats}</span>` : '—'}</td>
+      ${sinComp ? '' : `<td class="elec-t-dif">${ant ? elecDifHtml(p.seats - p.antEsc) : ''}</td>`}
+    </tr>`;
+  return `<div class="elec-agr-bloque">
+    <div class="elec-agr-tit"><b>${advEscape(nombre)}</b>
+      <span class="elec-nota">${a.conDatos} de ${a.provincias} provincia${a.provincias === 1 ? '' : 's'} con datos${escr ? ` · escrutado${oficial != null ? ' (oficial)' : ''} ${elecFmtPct(escr)} %` : ''} · ${a.total} escaños</span></div>
+    ${a.conDatos ? `<div class="elec-tabla-scroll"><table class="elec-tabla${sinComp ? ' elec-tabla-sin' : ''}">
+      <thead><tr><th>Partido</th><th>%</th>${sinComp ? '' : `<th title="% en ${advEscape(elecTextoReferencia())}, en las mismas provincias">Ant.</th>`}<th>Votos</th><th>Esc.</th>${sinComp ? '' : '<th></th>'}</tr></thead>
+      <tbody>${visibles.map(fila).join('')}</tbody>
+      <tfoot><tr><td>Votos válidos ${advNum(a.validos)} · <span class="elec-otros">otros ${elecFmtPct(otros)} %</span></td>
+        <td></td>${sinComp ? '' : '<td></td>'}<td></td><td class="elec-t-esc">${asignados}/${a.total}</td>${sinComp ? '' : '<td></td>'}</tr></tfoot>
+    </table></div>` : '<p class="elec-nota">Todavía no hay datos en sus provincias.</p>'}
+  </div>`;
+}
+
+function elecHtmlAgregados() {
+  const modo = _elec.agregados;
+  if (!modo) return '';
+  const ccaa = elecComunidadAgregada();
+  const ds = elecDistritos();
+  const opciones = elecComunidades().map(c => `<option value="${advEscape(c)}"${c === ccaa ? ' selected' : ''}>${advEscape(c)}</option>`).join('');
+  const botones = ELEC_AGREGADOS.map(([k, txt]) =>
+    `<button type="button" class="adv-mode-btn${modo === k ? ' active' : ''}" data-accion="agregados" data-modo="${k}" aria-pressed="${modo === k}">${txt}</button>`).join('');
+  const verCcaa = modo === 'ccaa' || modo === 'ambos';
+  const verNac = modo === 'nacional' || modo === 'ambos';
+  return `<section class="elec-agregados" aria-label="Resultados agregados">
+    <div class="elec-agr-cab">
+      <b>Resultados agregados</b>
+      <div class="adv-mode" role="group" aria-label="Qué sumar">${botones}</div>
+      ${verCcaa ? `<select class="elec-select elec-agr-ccaa" data-accion="agregado-ccaa" aria-label="Comunidad">
+        <option value="">La de la provincia abierta</option>${opciones}</select>` : ''}
+      <button type="button" class="elec-link" data-accion="agregados" data-modo="" title="Quitar este cuadro">Ocultar</button>
+    </div>
+    <div class="elec-agr-cuerpo${modo === 'ambos' ? ' dos' : ''}">
+      ${verCcaa ? elecHtmlAgregado(ccaa, ds.filter(d => d.ccaaName === ccaa)) : ''}
+      ${verNac ? elecHtmlAgregado('Total nacional', ds, _elec.oficial?.ultima?.congreso) : ''}
+    </div>
+  </section>`;
+}
+
 /* ── Ventanas ──────────────────────────────────────────────── */
 
 function elecHtmlModal() {
@@ -1559,6 +1679,7 @@ function elecInit() {
       case 'mapa': elecAbrirMapa(t); break;
       case 'ver-bloques': _elecVerBloques = !_elecVerBloques; elecRender(); break;
       case 'p-filtro': _elecPartidosFiltro = t.dataset.filtro; _elecEditPartido = null; elecRender(); break;
+      case 'agregados': _elec.agregados = t.dataset.modo || null; elecRender(); break;
       case 'marcador-todos': _elecMarcadorTodos = !_elecMarcadorTodos; elecRender(); break;
       case 'bloque': elecSetBloque(t.dataset.party, t.dataset.bloque); break;
       case 'sen-sel': _elec.senadoSel = id; _elecVerTodos = false; elecRender(); break;
@@ -1673,6 +1794,8 @@ function elecInit() {
     }
     else if (acc === 'proyeccion') { _elec.proyeccion = t.checked; elecRender(); }
     else if (acc === 'mapa-pantalla') { _elec.mapaEnPantalla = t.checked; elecRender(); }
+    else if (acc === 'agregados') { _elec.agregados = t.checked ? 'ambos' : null; elecRender(); }
+    else if (acc === 'agregado-ccaa') { _elec.agregadoCcaa = t.value || null; elecRender(); }
     else if (acc === 'oficial-archivo') { if (t.files?.length) oficialCargarArchivos(t.files); }
     else if (acc === 'p-juntar') elecJuntar(t.dataset.party, t.value);
     else if (acc === 'p-color') { _advPartyColors[t.dataset.party] = t.value; advRun(); }
