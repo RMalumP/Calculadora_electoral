@@ -547,6 +547,32 @@ function advComputeEligibility(districts, config, locks) {
   return { eligibility, blockedBy };
 }
 
+/* ── Partidos dentro de otro ───────────────────────────────── */
+
+/**
+ * `absorciones`: { pequeño: mayor }. En cada circunscripción los votos (y
+ * escaños de la hoja) del pequeño pasan al mayor, que conserva su clave: es
+ * como si se hubiera presentado dentro de él.
+ */
+function advApplyAbsorciones(districts, absorciones) {
+  const destino = k => {
+    let x = k;
+    for (let i = 0; i < 10 && absorciones[x] && absorciones[x] !== x; i++) x = absorciones[x];
+    return x;
+  };
+  districts.forEach(d => {
+    [d.partyVotes, d.partyVotes2, d.realSeats].forEach(m => {
+      if (!m) return;
+      [...m.keys()].forEach(k => {
+        const a = destino(k);
+        if (a === k) return;
+        m.set(a, (m.get(a) || 0) + m.get(k));
+        m.delete(k);
+      });
+    });
+  });
+}
+
 /* ── Coaliciones ───────────────────────────────────────────── */
 
 const advCoalKey = c => `coal:${c.id}`;
@@ -761,6 +787,8 @@ function advCalculate(data, config, edits, locks) {
   // Los votos se sustituyen antes de calcular nada, para que barreras y
   // porcentajes partan ya de los valores editados.
   advApplyVoteEdits(districts, edits);
+  // Partidos pequeños que cuentan dentro de uno mayor (modo electoral).
+  if (config.absorciones && Object.keys(config.absorciones).length) advApplyAbsorciones(districts, config.absorciones);
 
   // Las coaliciones se funden después de las ediciones y antes de las barreras:
   // pasan la barrera con la suma de sus votos.

@@ -180,11 +180,18 @@ async function usar(page, tab) {
         _elec.panelSinComparar = true; elecRender();
         const panelSin = !document.querySelector('.elec-tarjeta th[title^="% en"]') && /Sin comparar/.test(document.querySelector('[data-accion="compara-eleccion"]').innerHTML);
         _elec.panelSinComparar = false; elecRender();
+        // Un partido pequeño dentro de uno mayor: sus votos cuentan con él.
+        const juntaAntes = elecDistrito(d.id).results.find(p => p.key === elecPartidoPorTexto('PP').key)?.votes || 0;
+        const sumarK = elecPartidoPorTexto('SUMAR').key, sumarV = elecDistrito(d.id).results.find(p => p.key === sumarK)?.votes || 0;
+        elecJuntar(sumarK, elecPartidoPorTexto('PP').key);
+        const juntaDespues = elecDistrito(d.id).results.find(p => p.key === elecPartidoPorTexto('PP').key)?.votes || 0;
+        const juntar = sumarV > 0 && Math.abs(juntaDespues - juntaAntes - sumarV) < 2 && !elecDistrito(d.id).results.some(p => p.key === sumarK && p.votes > 0);
+        elecJuntar(sumarK, '');
         // Pinchar una provincia en el mapa la abre abajo.
         elecSeleccionarPorCodigo(elecDistritos().find(x => x.name === 'Sevilla').codigos[0]);
         const mapaSel = elecDistrito(_elec.sel).name === 'Sevilla';
         elecSeleccionar(d.id);
-        const out = { panelSin, mapaSel, sinComparar, mapaApagado, mapaHueco, error: null, hechas: r.hechas, escanos: m.results.reduce((s, p) => s + p.seats, 0), total: m.seats,
+        const out = { juntar, panelSin, mapaSel, sinComparar, mapaApagado, mapaHueco, error: null, hechas: r.hechas, escanos: m.results.reduce((s, p) => s + p.seats, 0), total: m.seats,
           tarjeta: !!document.querySelector('.elec-tarjeta .elec-pct'), junts: elecPartidoPorTexto('JUNTS')?.key || '' };
         // Partidos: modificar, eliminar (con sus datos) y volver con las siglas.
         const vox = elecPartidoPorTexto('VOX').key;
@@ -240,6 +247,7 @@ async function usar(page, tab) {
     if (!elec.voxFuera || !elec.voxVuelve) throw new Error('eliminar un partido no quita sus datos o no vuelve con sus siglas');
     if (!elec.bloque) throw new Error('el bloque puesto en el modo electoral no llega al pactómetro');
     if (!elec.senadoTope || !elec.congresoIgual) throw new Error('el Senado rápido pasa de los escaños en juego o toca el Congreso');
+    if (!elec.juntar) throw new Error('meter un partido dentro de otro no le suma sus votos');
     if (!elec.panelSin) throw new Error('el panel no deja quitar la comparación con otra elección');
     if (!elec.mapaSel) throw new Error('pinchar una provincia en el mapa no la abre abajo');
     if (!elec.oficialSenado) throw new Error('los datos oficiales del Senado no suman las islas o no juntan la agrupación');

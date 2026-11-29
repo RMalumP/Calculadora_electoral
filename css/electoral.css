@@ -377,3 +377,14 @@ input.elec-pct.changed { border-color: var(--accent); background: var(--accent-p
 }
 .elec-oficial-archivo { display: block; margin: 6px 0; font-size: 0.78rem; max-width: 100%; }
 .elec-oficial-pegar { margin: 4px 0 6px; }
+
+/* ── Partidos dentro de otro ─────────────────────────────── */
+.elec-p-dentro-sel { max-width: 120px; font-size: 0.78rem; padding: 3px 4px; }
+.elec-partidos tr.elec-p-dentro-de td { color: var(--text-muted); }
+.elec-partidos tr.elec-p-dentro-de .elec-p-dentro-sel { color: var(--accent); font-weight: 600; border-color: var(--accent); }
+.elec-t-dentro {
+  margin-left: 4px; padding: 1px 6px; border-radius: 999px; font-size: 0.7rem; font-weight: 600;
+  color: var(--accent); background: var(--accent-pale); white-space: nowrap;
+}
+.elec-tabla tr.elec-fila-dentro td { background: var(--row-alt); }
+.elec-tabla tr.elec-fila-dentro .elec-t-part { padding-left: 18px; }

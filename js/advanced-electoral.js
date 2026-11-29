@@ -55,7 +55,9 @@ function elecEstadoVacio() {
     // El mapa sólo con el escrutinio, sin subidas, bajadas ni vuelcos.
     mapaSinComparar: false,
     // Lo mismo en el panel (marcador y tarjeta): sin ▲▼ ni columna «Ant.».
-    panelSinComparar: false
+    panelSinComparar: false,
+    // Partidos que cuentan dentro de otro mayor: { pequeño: mayor }.
+    juntos: {}
   };
 }
 
@@ -75,6 +77,7 @@ function elecRecuperar(e) {
   if (!_elec.senado) _elec.senado = { asientos: {}, votos: {} };
   if (!_elec.bloques) _elec.bloques = {};
   if (!Array.isArray(_elec.ocultos)) _elec.ocultos = [];
+  if (!_elec.juntos || typeof _elec.juntos !== 'object') _elec.juntos = {};
   // El puente con la web oficial hay que volver a abrirlo tras recargar.
   if (_elec.oficial) _elec.oficial.puente = null;
   Object.entries(_elec.bloques).forEach(([k, b]) => elecBloqueAlPactometro(k, b));
@@ -84,8 +87,8 @@ function elecRecuperar(e) {
 
 /** Al cargar otra elección los datos de la noche dejan de valer. */
 function elecOlvidar() {
-  const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar, oficial } = _elec;
-  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar,
+  const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar, juntos, oficial } = _elec;
+  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar, juntos,
             oficial: oficial ? { ...oficial, ultima: null } : undefined };
   _elecProyeccion = null;
   _elecRef = null;
@@ -180,8 +183,8 @@ function elecRefDistrito(d) {
       if (!x) return;
       hay = true;
       validos += x.validos;
-      x.escanos.forEach((n, s) => { const k = elecClaveDe(s); escanos.set(k, (escanos.get(k) || 0) + n); });
-      x.votos.forEach((n, s) => { const k = elecClaveDe(s); votos.set(k, (votos.get(k) || 0) + n); });
+      x.escanos.forEach((n, s) => { const k = elecDentroDe(elecClaveDe(s)); escanos.set(k, (escanos.get(k) || 0) + n); });
+      x.votos.forEach((n, s) => { const k = elecDentroDe(elecClaveDe(s)); votos.set(k, (votos.get(k) || 0) + n); });
     });
     if (!hay) return null;
     return { escanos, pct: k => validos ? (votos.get(k) || 0) / validos * 100 : 0, tiene: k => votos.has(k) };
@@ -205,7 +208,7 @@ function elecReferenciaMapa(d) {
   (d.codigos || []).forEach(c => {
     const x = _elecRef.porCodigo.get(MAPA_NORM_CODIGO(c));
     x?.escanos.forEach((n, s) => {
-      const p = elecPartidos().find(q => q.key === elecClaveDe(s));
+      const p = elecPartidos().find(q => q.key === elecDentroDe(elecClaveDe(s)));
       const sig = p ? (p.siglas || p.key) : s;
       out[sig] = (out[sig] || 0) + n;
     });
@@ -268,6 +271,34 @@ function elecPartidoPorTexto(txt) {
   if (!cand.length) return null;
   const votos = new Map((_advPristine?.national || []).map(p => [p.key, p.votes]));
   return elecMostrarPartido(cand.sort((x, y) => (votos.get(y.key) || 0) - (votos.get(x.key) || 0))[0]);
+}
+
+/* ── Partidos dentro de otro ─────────────────────────────── */
+
+/** { pequeño: mayor } para el cálculo, sólo en el modo electoral fijado. */
+function elecAbsorciones() {
+  return elecActivo() && _elec.fijado ? { ...(_elec.juntos || {}) } : {};
+}
+
+/** Clave en la que cuenta un partido (la suya o la del mayor que lo incluye). */
+function elecDentroDe(key) {
+  let x = key;
+  for (let i = 0; i < 10 && _elec.juntos?.[x]; i++) x = _elec.juntos[x];
+  return x;
+}
+
+/** Mete `key` dentro de `mayor` (o lo saca con mayor vacío). */
+function elecJuntar(key, mayor) {
+  if (!_elec.juntos) _elec.juntos = {};
+  if (!mayor || mayor === key) delete _elec.juntos[key];
+  else {
+    const fin = elecDentroDe(mayor);
+    if (fin === key) return;                       // sin vueltas: A en B y B en A
+    _elec.juntos[key] = fin;
+    // Los que estaban dentro del pequeño pasan directamente al mayor.
+    Object.keys(_elec.juntos).forEach(k => { if (_elec.juntos[k] === key) _elec.juntos[k] = fin; });
+  }
+  advRun();
 }
 
 /** Un partido quitado de la lista que se vuelve a escribir vuelve a salir. */
@@ -801,7 +832,10 @@ function elecSenadoresDe(id) {
 
 function elecTotalSenado() {
   const tot = new Map();
-  Object.values(_elec.senado.votos).forEach(v => Object.entries(v).forEach(([k, n]) => tot.set(k, (tot.get(k) || 0) + n)));
+  Object.values(_elec.senado.votos).forEach(v => Object.entries(v).forEach(([k0, n]) => {
+    const k = elecDentroDe(k0);
+    tot.set(k, (tot.get(k) || 0) + n);
+  }));
   return tot;
 }
 
@@ -1253,20 +1287,31 @@ function elecHtmlTarjeta(d) {
   const asignados = d.results.reduce((s, p) => s + p.seats, 0);
   const editable = !!entry.vacio;
 
+  // Los partidos metidos dentro de otro ya no tienen fila propia en el
+  // resultado: se pintan debajo del mayor, con su % editable y sin escaños.
+  const metas = new Map(elecPartidos().map(p => [p.key, p]));
+  const dentroDe = mayor => Object.keys(_elec.juntos || {})
+    .filter(k => elecDentroDe(k) === mayor && !quitados.has(k) && (entry.pct?.[k] != null || antPct(k) > 0 || elecAnterior(d.id)?.partyVotes.has(k)))
+    .map(k => {
+      const m = metas.get(k) || { key: k, name: k, siglas: k };
+      const pct = entry.pct?.[k] || 0;
+      return { ...m, key: k, pct, votes: Math.round(pct / 100 * (d.validVotes || 0)), seats: 0, dentro: true };
+    });
   const fila = p => {
     const v = entry.pct?.[p.key];
     const dif = p.seats - (antSeats.get(p.key) || 0);
-    return `<tr class="${p.blockedReason ? 'bloq' : ''}">
+    return `<tr class="${[p.blockedReason ? 'bloq' : '', p.dentro ? 'elec-fila-dentro' : ''].filter(Boolean).join(' ')}">
       <td class="elec-t-part"><span class="elec-sw" style="background:${elecColor(p)}"></span>
         <b>${advEscape(p.siglas || p.name)}</b> <span class="elec-t-nom">${advEscape(p.siglas && p.name !== p.siglas ? p.name : '')}</span>
-        ${p.blockedReason ? `<span class="elec-t-barrera" title="No llega a la barrera">barrera</span>` : ''}</td>
+        ${p.blockedReason ? `<span class="elec-t-barrera" title="No llega a la barrera">barrera</span>` : ''}
+        ${_elec.juntos?.[p.key] ? `<span class="elec-t-dentro" title="Sus votos cuentan con este partido">→ ${advEscape(elecPartidos().find(q => q.key === elecDentroDe(p.key))?.siglas || elecDentroDe(p.key))}</span>` : ''}</td>
       <td class="elec-t-pct">${editable ? `<input type="text" inputmode="decimal" autocomplete="off" class="elec-pct${v != null ? ' changed' : ''}"
             data-k="pct|${advEscape(d.id)}|${advEscape(p.key)}" data-id="${advEscape(d.id)}" data-party="${advEscape(p.key)}"
             value="${advFmtPctInput(v)}" placeholder="0" aria-label="% de ${advEscape(p.siglas || p.name)}">` : advPct(p.pct)}</td>
-      ${sinComp ? '' : `<td class="elec-t-ant">${ant ? elecFmtPct(antPct(p.key)) : ''}</td>`}
+      ${sinComp ? '' : `<td class="elec-t-ant">${ant && !p.dentro ? elecFmtPct(antPct(p.key)) : ''}</td>`}
       <td class="elec-t-votos">${advNum(p.votes)}</td>
       <td class="elec-t-esc">${p.seats > 0 ? `<span class="adv-seat-badge" style="background:${colorLegibleParaBlanco(elecColor(p))}">${p.seats}</span>` : '—'}</td>
-      ${sinComp ? '' : `<td class="elec-t-dif">${ant ? elecDifHtml(dif) : ''}</td>`}
+      ${sinComp ? '' : `<td class="elec-t-dif">${ant && !p.dentro ? elecDifHtml(dif) : ''}</td>`}
     </tr>`;
   };
 
@@ -1296,7 +1341,7 @@ function elecHtmlTarjeta(d) {
     </div>${nuevo}` : '<p class="elec-nota">Esta circunscripción está fuera de la edición (excepciones).</p>'}
     <div class="elec-tabla-scroll"><table class="elec-tabla${sinComp ? ' elec-tabla-sin' : ''}">
       <thead><tr><th>Partido</th><th>%</th>${sinComp ? '' : `<th title="% en ${advEscape(elecTextoReferencia())}">Ant.</th>`}<th>Votos</th><th>Esc.</th>${sinComp ? '' : '<th></th>'}</tr></thead>
-      <tbody>${visibles.map(fila).join('')}</tbody>
+      <tbody>${visibles.map(p => fila(p) + dentroDe(p.key).map(fila).join('')).join('')}</tbody>
       <tfoot><tr class="${metido > 100.005 ? 'excede' : ''}"><td>Introducido · <span class="elec-otros">otros ${elecFmtPct(Math.max(0, 100 - metido))} % (no reparten)</span></td>
         <td class="elec-t-pct">${elecFmtPct(metido)} %</td>${sinComp ? '' : '<td></td>'}<td></td><td class="elec-t-esc">${asignados}/${seats}</td>${sinComp ? '' : '<td></td>'}</tr></tfoot>
     </table></div>
@@ -1340,7 +1385,8 @@ function elecHtmlPartidos() {
     .sort((a, b) => (antVotos.get(b.key) || 0) - (antVotos.get(a.key) || 0));
   const ocultos = elecPartidos().filter(p => quitados.has(p.key));
   return `<p class="elec-nota">Al escribir unas siglas en una provincia sale el nombre y el color de aquí. Cambiar el nombre o las siglas de un partido de la base
-      sirve para <b>enlazarlo</b> con su sucesor: conserva su resultado anterior para comparar y proyectar.</p>
+      sirve para <b>enlazarlo</b> con su sucesor: conserva su resultado anterior para comparar y proyectar.
+      En <b>Dentro de</b> eliges un partido mayor: el pequeño cuenta con él en todas las provincias (Congreso, Senado y comparación).</p>
     <div class="elec-nuevo elec-nuevo-modal">
       <input type="text" class="elec-np-sig" data-k="np-sig" placeholder="Siglas" aria-label="Siglas">
       <input type="text" class="elec-np-nom" data-k="np-nom" placeholder="Nombre" aria-label="Nombre">
@@ -1350,7 +1396,7 @@ function elecHtmlPartidos() {
     <button type="button" class="elec-link elec-bloques-toggle" data-accion="ver-bloques" aria-expanded="${!!_elecVerBloques}">${_elecVerBloques ? '▼' : '▶'} Bloques del pactómetro (${advEscape(elecEtiquetasBloques().left)} / ${advEscape(elecEtiquetasBloques().right)})</button>
     ${_elecVerBloques ? '<p class="elec-nota">Son los mismos bloques del pactómetro: lo que marques aquí sale allí al usar la calculadora avanzada como fuente, y al revés.</p>' : ''}
     <div class="elec-tabla-scroll"><table class="elec-tabla elec-partidos">
-      <thead><tr><th>Color</th><th>Siglas</th><th>Nombre</th>${_elecVerBloques ? '<th>Bloque</th>' : ''}<th class="elec-t-votos" title="Provincias con % metido">Prov.</th><th class="elec-t-votos" title="Votos en la elección base">Base</th><th></th></tr></thead>
+      <thead><tr><th>Color</th><th>Siglas</th><th>Nombre</th>${_elecVerBloques ? '<th>Bloque</th>' : ''}<th title="Partido mayor en el que cuenta">Dentro de</th><th class="elec-t-votos" title="Provincias con % metido">Prov.</th><th class="elec-t-votos" title="Votos en la elección base">Base</th><th></th></tr></thead>
       <tbody>${ps.map(p => {
         const k = advEscape(p.key);
         const nom = advEscape(p.siglas || p.name);
@@ -1364,19 +1410,30 @@ function elecHtmlPartidos() {
              <button type="button" class="elec-btn elec-btn-sec elec-btn-mini" data-accion="p-cancelar">Cancelar</button>`
           : `<button type="button" class="elec-btn elec-btn-sec elec-btn-mini" data-accion="p-editar" data-party="${k}" aria-label="Modificar ${nom}" title="Modificar siglas y nombre">✎<span class="elec-p-txt"> Modificar</span></button>
              <button type="button" class="elec-btn elec-btn-sec elec-btn-mini elec-btn-peligro" data-accion="p-borrar" data-party="${k}" aria-label="Eliminar ${nom}" title="Quitar de la lista y borrar sus datos de esta noche">🗑<span class="elec-p-txt"> Eliminar</span></button>`;
-        return `<tr${editando ? ` class="editando" data-editando="${k}"` : ''}>
+        const clases = [editando ? 'editando' : '', _elec.juntos?.[p.key] ? 'elec-p-dentro-de' : ''].filter(Boolean).join(' ');
+        return `<tr${clases ? ` class="${clases}"` : ''}${editando ? ` data-editando="${k}"` : ''}>
           <td><input type="color" value="${elecColor(p)}" data-accion="p-color" data-party="${k}" aria-label="Color de ${nom}"></td>
           ${celdas}
           ${_elecVerBloques ? `<td class="elec-bloque-btns">${['left', 'right'].map(l => `<button type="button" class="elec-bloque-btn${elecBloqueDe(p) === l ? ' on' : ''}"
               data-accion="bloque" data-bloque="${l}" data-party="${k}">${advEscape(elecEtiquetasBloques()[l])}</button>`).join('')}</td>` : ''}
+          <td class="elec-p-dentro">${elecHtmlSelectDentro(p, ps)}</td>
           <td class="elec-t-votos">${presencia.get(p.key) || ''}</td>
-          <td class="elec-t-votos">${antVotos.get(p.key) ? advNum(antVotos.get(p.key)) : 'nuevo'}</td>
+          <td class="elec-t-votos">${antVotos.get(p.key) ? advNum(antVotos.get(p.key)) : _elec.juntos?.[p.key] ? 'en el mayor' : 'nuevo'}</td>
           <td class="elec-p-acciones">${acciones}</td>
         </tr>`;
       }).join('')}</tbody></table></div>
     ${ocultos.length ? `<p class="elec-nota">Quitados de la lista: ${ocultos.map(p => advEscape(p.siglas || p.name)).join(', ')}.
       Vuelven solos si escribes sus siglas en una provincia.
       <button type="button" class="elec-link" data-accion="p-restaurar">Devolverlos a la lista</button></p>` : ''}`;
+}
+
+/** Desplegable «Dentro de»: ninguno o el partido mayor en el que cuenta. */
+function elecHtmlSelectDentro(p, ps) {
+  const actual = _elec.juntos?.[p.key] || '';
+  // No se puede meter en uno que ya está dentro de él (daría la vuelta).
+  const opciones = ps.filter(q => q.key !== p.key && elecDentroDe(q.key) !== p.key && !_elec.juntos?.[q.key]);
+  return `<select class="elec-select elec-p-dentro-sel" data-accion="p-juntar" data-party="${advEscape(p.key)}" aria-label="Partido mayor en el que cuenta ${advEscape(p.siglas || p.name)}">
+      <option value="">—</option>${opciones.map(q => `<option value="${advEscape(q.key)}"${q.key === actual ? ' selected' : ''}>${advEscape(q.siglas || q.name)}</option>`).join('')}</select>`;
 }
 
 function elecHtmlEscanos() {
@@ -1580,6 +1637,7 @@ function elecInit() {
     else if (acc === 'proyeccion') { _elec.proyeccion = t.checked; elecRender(); }
     else if (acc === 'mapa-pantalla') { _elec.mapaEnPantalla = t.checked; elecRender(); }
     else if (acc === 'oficial-archivo') { if (t.files?.length) oficialCargarArchivos(t.files); }
+    else if (acc === 'p-juntar') elecJuntar(t.dataset.party, t.value);
     else if (acc === 'p-color') { _advPartyColors[t.dataset.party] = t.value; advRun(); }
   });
 

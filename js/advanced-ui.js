@@ -426,6 +426,7 @@ function advReadForm() {
       transfer: select('#adv-sv-transfer').value
     },
     coaliciones: advCoalRead(),
+    absorciones: typeof elecAbsorciones === 'function' ? elecAbsorciones() : {},
     coalMetodo: select('#adv-coal-metodo').value || 'dhondt',
     bono: {
       activa:  select('#adv-bono-on').checked,
