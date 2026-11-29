@@ -338,6 +338,8 @@ input.elec-pct.changed { border-color: var(--accent); background: var(--accent-p
 .elec-agr-tit { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; margin-bottom: 4px; }
 .elec-agr-cuerpo.dos .elec-t-nom { display: none; }
 .elec-agr-real { margin-top: 12px; }
+.elec-agr-real-cab { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
+.elec-agr-real-cab .elec-tool-check { font-size: 0.8rem; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .elec-agr-resumen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; margin: 6px 0 10px; }
 .elec-agr-resumen div { background: var(--row-alt, var(--surface)); border-radius: 6px; padding: 6px 8px; }
 .elec-agr-resumen dt { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }

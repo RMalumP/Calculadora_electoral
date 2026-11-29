@@ -94,7 +94,7 @@ function elecRecuperar(e) {
 /** Al cargar otra elección los datos de la noche dejan de valer. */
 function elecOlvidar() {
   const { renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar, juntos, oficial, agregados, agregadoCcaa } = _elec;
-  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar, juntos, agregados, agregadoCcaa,
+  _elec = { ...elecEstadoVacio(), renombres, senado, camara, bloques, ocultos, mapaEnPantalla, mapaSinComparar, panelSinComparar, juntos, agregados, agregadoCcaa, agrSumarJuntos: _elec.agrSumarJuntos,
             oficial: oficial ? { ...oficial, ultima: null, real: null } : undefined };
   _elecProyeccion = null;
   _elecRef = null;
@@ -1471,16 +1471,28 @@ function elecHtmlVotosReales(real, total) {
   if (!real) return '';
   const r = real.resumen || {};
   const metas = new Map(elecPartidos().map(p => [p.key, p]));
-  const filas = Object.entries(real.partidos || {}).map(([k, x]) => {
+  // Con «sumar», los partidos puestos «Dentro de» otro cuentan con el mayor.
+  const hayJuntos = Object.keys(_elec.juntos || {}).length > 0;
+  const sumar = hayJuntos && _elec.agrSumarJuntos;
+  const agrupados = {};
+  Object.entries(real.partidos || {}).forEach(([k, x]) => {
+    const kk = sumar && !k.startsWith('of:') ? elecDentroDe(k) : k;
+    const y = agrupados[kk] || (agrupados[kk] = { ...x, votos: 0, dentro: [] });
+    y.votos += x.votos;
+    if (kk !== k) y.dentro.push(metas.get(k)?.siglas || k);
+  });
+  const filas = Object.entries(agrupados).map(([k, x]) => {
     const m = metas.get(k);
-    return { siglas: m ? (m.siglas || m.name) : x.siglas, name: m?.name || '', color: m ? elecColor(m) : (x.color || '#999'), votos: x.votos };
+    return { siglas: m ? (m.siglas || m.name) : x.siglas, name: m?.name || '', color: m ? elecColor(m) : (x.color || '#999'), votos: x.votos, dentro: x.dentro || [] };
   }).sort((a, b) => b.votos - a.votos);
   const validos = r.validos || filas.reduce((s, f) => s + f.votos, 0) + (r.blancos || 0);
   const pct = n => validos ? `${elecFmtPct(n / validos * 100)} %` : '';
   const ver = _elecAgrTodos ? filas : filas.slice(0, 10);
   const dato = (t, v, extra = '') => `<div><dt>${t}</dt><dd>${v}${extra ? ` <small>${extra}</small>` : ''}</dd></div>`;
   return `<div class="elec-agr-real">
-    <h4 class="elec-sub">Votos escrutados (oficial)${real.provincias != null && real.provincias < total ? ` · ${real.provincias} de ${total} provincias` : ''}</h4>
+    <div class="elec-agr-real-cab"><h4 class="elec-sub">Votos escrutados (oficial)${real.provincias != null && real.provincias < total ? ` · ${real.provincias} de ${total} provincias` : ''}</h4>
+      ${hayJuntos ? `<label class="elec-tool-check" title="Los partidos puestos «Dentro de» otro en la lista de partidos suman sus votos al mayor">
+        <input type="checkbox" data-accion="agr-sumar-juntos" ${sumar ? 'checked' : ''}> Sumar los de «Dentro de»</label>` : ''}</div>
     <dl class="elec-agr-resumen">
       ${dato('Votantes', advNum(r.contados))}${dato('Participación', `${elecFmtPct(r.participacion)} %`)}
       ${dato('Válidos', advNum(r.validos))}${dato('Blancos', advNum(r.blancos), pct(r.blancos))}
@@ -1488,7 +1500,7 @@ function elecHtmlVotosReales(real, total) {
     </dl>
     <div class="elec-tabla-scroll"><table class="elec-tabla elec-agr-votos">
       <thead><tr><th>Partido</th><th>Votos</th><th>% válidos</th></tr></thead>
-      <tbody>${ver.map(f => `<tr><td class="elec-t-part" title="${advEscape(f.name)}"><span class="elec-sw" style="background:${f.color}"></span><b>${advEscape(f.siglas)}</b></td>
+      <tbody>${ver.map(f => `<tr><td class="elec-t-part" title="${advEscape(f.name)}"><span class="elec-sw" style="background:${f.color}"></span><b>${advEscape(f.siglas)}</b>${f.dentro.length ? ` <span class="elec-t-dentro" title="Suma también sus votos">+ ${advEscape(f.dentro.join(', '))}</span>` : ''}</td>
         <td>${advNum(f.votos)}</td><td>${pct(f.votos)}</td></tr>`).join('')}</tbody>
     </table></div>
     ${filas.length > 10 ? `<button type="button" class="elec-link" data-accion="agr-todos">${_elecAgrTodos ? '▲ Ver menos' : `▼ Ver las ${filas.length} candidaturas`}</button>` : ''}
@@ -2102,6 +2114,7 @@ function elecInit() {
     }
     else if (acc === 'proyeccion') { _elec.proyeccion = t.checked; elecRender(); }
     else if (acc === 'mapa-pantalla') { _elec.mapaEnPantalla = t.checked; elecRender(); }
+    else if (acc === 'agr-sumar-juntos') { _elec.agrSumarJuntos = t.checked; elecRender(); }
     else if (acc === 'agregados') { _elec.agregados = t.checked ? 'ambos' : null; elecRender(); }
     else if (acc === 'agregado-ccaa') { _elec.agregadoCcaa = t.value || null; elecRender(); }
     else if (acc === 'oficial-archivo') { if (t.files?.length) oficialCargarArchivos(t.files); }
