@@ -423,7 +423,9 @@ tr.drag-over-below       { border-bottom: 2px solid var(--accent) !important; }
   display: flex; align-items: center; gap: 6px; margin-left: 20px; padding: 6px 10px;
   background: var(--accent-bg); border: 1px solid var(--border); border-radius: var(--radius);
 }
-.pacto-hemi-wrap { display: flex; flex-direction: column; gap: 0; }
+.pacto-hemi-wrap { display: flex; flex-direction: column; gap: 0; width: 100%; max-width: 700px; }
+/* El cuerpo centra a sus hijos: sin ancho propio, el envoltorio se encogía al
+   de su contenido y el rectángulo del hemiciclo se quedaba en unos 50 px. */
 .pacto-hemi-body { padding: 30px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
 
 /* Origen de los escaños (básica, avanzada o comparador) */
@@ -479,6 +481,8 @@ tr.drag-over-below       { border-bottom: 2px solid var(--accent) !important; }
   #pactometer-table th, #pactometer-table td { padding: 6px 4px; }
   #pact-seats-header, #pactometer-table th:nth-child(4), #pact-seats-b-header { width: auto !important; }
   .pacto-fuente { flex-direction: column; align-items: stretch; }
+  /* En columna, la base de 220 px pasaba a ser alto: un hueco en blanco. */
+  .pacto-fuente-estado { flex: none; }
   #pact-fuente { width: 100%; min-height: 40px; }
   .pacto-ab-body { padding: 12px 10px; }
   .pacto-ab-total { margin-left: 0; width: 100%; }

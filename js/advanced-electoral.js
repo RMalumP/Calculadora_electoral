@@ -1070,8 +1070,7 @@ function elecHtmlSistema() {
       ${b('filo', 'Escaños en el filo', 'Últimos escaños más ajustados de todas las provincias')}
       ${b('varias', `Varias provincias${_elec.pins.length ? ` (${_elec.pins.length})` : ''}`, 'Cocientes de las provincias marcadas con chincheta, lado a lado')}
       ${b('pegar', 'Pegar tabla', 'Pegar los porcentajes de varias provincias de una vez')}
-      ${b('instantaneas', `Instantáneas${_elec.instantaneas.length ? ` (${_elec.instantaneas.length})` : ''}`, 'Guardar y comparar el reparto a distintas horas')}
-      <button type="button" class="elec-tool" data-accion="foto" title="Guardar ahora una instantánea">📸</button>
+      ${b('instantaneas', `📸 Instantáneas${_elec.instantaneas.length ? ` (${_elec.instantaneas.length})` : ''}`, 'Guardar y comparar el reparto a distintas horas')}
       <button type="button" class="elec-tool" data-accion="exportar" title="Descargar el marcador como imagen">⬇ Imagen</button>
       <label class="elec-tool elec-tool-check" title="Estima las provincias sin datos con la tendencia de las que ya tienen. Sólo se ve en el marcador: no cambia los datos ni el mapa.">
         <input type="checkbox" data-accion="proyeccion" ${_elec.proyeccion ? 'checked' : ''}> Proyección
@@ -1274,7 +1273,7 @@ function elecHtmlModal() {
   }[_elecModal];
   if (!cuerpo) return '';
   return `<div class="elec-modal-velo" data-accion="cerrar-modal"></div>
-    <div class="elec-modal${_elecModal === 'varias' ? ' ancho' : ''}" role="dialog" aria-label="${titulos[_elecModal]}">
+    <div class="elec-modal${_elecModal === 'varias' || _elecModal === 'partidos' ? ' ancho' : ''}" role="dialog" aria-label="${titulos[_elecModal]}">
       <div class="elec-modal-cab"><span>${titulos[_elecModal]}</span>
         <button type="button" class="elec-modal-x" data-accion="cerrar-modal" aria-label="Cerrar">✕</button></div>
       <div class="elec-modal-cuerpo">${cuerpo()}</div>
