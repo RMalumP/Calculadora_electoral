@@ -146,8 +146,9 @@ function _advEntradaLocal(e) {
     key: e.id, eid: e.id,
     anio: anio || '', mes: mes ? String(parseInt(mes, 10)) : '', dia: dia ? String(parseInt(dia, 10)) : '',
     pais: e.pais || '', familia: e.clase || '', tipoEleccion: e.tipo || '',
-    // Escrutinio guardado desde el modo electoral: nunca es la de por defecto.
-    escrutinio: !!e.escrutinio
+    // Escrutinio guardado desde el modo electoral, o datos provisionales de la
+    // base («escrutinio provisional» en su tipo): nunca es la de por defecto.
+    escrutinio: !!e.escrutinio || /provisional/i.test(e.tipo || '')
   };
 }
 
