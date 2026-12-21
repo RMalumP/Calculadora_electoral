@@ -11,6 +11,7 @@
   --border-light: #2c2621;
   --text: #ece6df;
   --text-muted: #a89f95;
+  --text-muted-base: #a89f95;
   --accent: #d4554f;
   --accent-light: #e0706a;
   --accent-pale: #3b2321;
@@ -40,6 +41,7 @@
     --border-light: #2c2621;
     --text: #ece6df;
     --text-muted: #a89f95;
+    --text-muted-base: #a89f95;
     --accent: #d4554f;
     --accent-light: #e0706a;
     --accent-pale: #3b2321;
@@ -86,6 +88,40 @@
 
 /* Comparador: el verde de «sube / más proporcional» se lee mal sobre fondo oscuro. */
 :root[data-theme="dark"] .adv-cmp-up, :root[data-theme="dark"] .adv-cmp-abs { color: #6fcf97; }
+
+/* Los demás colores escritos a mano para fondo claro. Sobre el oscuro se
+   quedaban por debajo del mínimo de contraste (el «Dif. %» del recuento,
+   en rojo o azul oscuros, bajaba a 1,5 y no se leía). */
+:root[data-theme="dark"] .adv-diff-pos { color: #f0b4ae; }
+:root[data-theme="dark"] .adv-diff-neg { color: #9ccbe9; }
+:root[data-theme="dark"] .elec-dif.up { color: #6fcf97; }
+:root[data-theme="dark"] .elec-dif.down,
+:root[data-theme="dark"] .elec-tabla tfoot tr.excede td,
+:root[data-theme="dark"] .elec-t-barrera { color: #f2b8b5; }
+:root[data-theme="dark"] .elec-coef td.aspirante { outline-color: #f2b8b5; color: #f2b8b5; }
+:root[data-theme="dark"] .mapa-tabla td.sube { color: #8fc5e8; }
+:root[data-theme="dark"] .mapa-tabla td.baja { color: #e9a263; }
+:root[data-theme="dark"] .sis-gana { color: #6fcf97; }
+:root[data-theme="dark"] .sis-pierde { color: #f2b8b5; }
+:root[data-theme="dark"] input.names-hidden-mode.names-has-value { color: #e89a94 !important; }
+
 @media (prefers-color-scheme: dark) {
+  /* Comparador: el verde de «sube / más proporcional» se lee mal sobre fondo oscuro. */
   :root:not([data-theme="light"]) .adv-cmp-up, :root:not([data-theme="light"]) .adv-cmp-abs { color: #6fcf97; }
+
+  /* Los demás colores escritos a mano para fondo claro. Sobre el oscuro se
+     quedaban por debajo del mínimo de contraste (el «Dif. %» del recuento,
+     en rojo o azul oscuros, bajaba a 1,5 y no se leía). */
+  :root:not([data-theme="light"]) .adv-diff-pos { color: #f0b4ae; }
+  :root:not([data-theme="light"]) .adv-diff-neg { color: #9ccbe9; }
+  :root:not([data-theme="light"]) .elec-dif.up { color: #6fcf97; }
+  :root:not([data-theme="light"]) .elec-dif.down,
+  :root:not([data-theme="light"]) .elec-tabla tfoot tr.excede td,
+  :root:not([data-theme="light"]) .elec-t-barrera { color: #f2b8b5; }
+  :root:not([data-theme="light"]) .elec-coef td.aspirante { outline-color: #f2b8b5; color: #f2b8b5; }
+  :root:not([data-theme="light"]) .mapa-tabla td.sube { color: #8fc5e8; }
+  :root:not([data-theme="light"]) .mapa-tabla td.baja { color: #e9a263; }
+  :root:not([data-theme="light"]) .sis-gana { color: #6fcf97; }
+  :root:not([data-theme="light"]) .sis-pierde { color: #f2b8b5; }
+  :root:not([data-theme="light"]) input.names-hidden-mode.names-has-value { color: #e89a94 !important; }
 }
