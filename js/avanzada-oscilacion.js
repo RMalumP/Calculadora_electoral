@@ -234,8 +234,31 @@ function advOscPintarResumen() {
 
 function advOscReset() {
   _advOsc = {};
+  advOscSoltado();
   advOscPintar();
   advRunSoon();
+}
+
+/**
+ * Arrastrar el deslizador manda un «input» por fotograma, y cada uno repinta
+ * los resultados enteros. Mientras dura el arrastre se pide el modo parcial
+ * (sólo el recuento final y el resumen), y el repintado completo se hace al
+ * soltar o tras una pausa, que es cuando se mira el detalle.
+ */
+const ADV_OSC_REPOSO_MS = 200;
+let _advOscReposo = null;
+
+function advOscArrastrando() {
+  if (typeof advRenderParcial !== 'function') return;
+  advRenderParcial(true);
+  clearTimeout(_advOscReposo);
+  _advOscReposo = setTimeout(advOscSoltado, ADV_OSC_REPOSO_MS);
+}
+
+function advOscSoltado() {
+  clearTimeout(_advOscReposo);
+  _advOscReposo = null;
+  if (typeof advRenderParcial === 'function') advRenderParcial(false);
 }
 
 /** Delegación: un solo par de escuchas para todos los deslizadores. */
@@ -250,11 +273,18 @@ function advOscInit() {
     const key = fila.dataset.oscKey;
     if (e.target.classList.contains('adv-osc-rango')) {
       fila.querySelector('.adv-osc-num').value = e.target.value;
+      advOscArrastrando();
       advOscPoner(key, e.target.value);
     } else if (e.target.classList.contains('adv-osc-num')) {
       fila.querySelector('.adv-osc-rango').value = e.target.value;
       advOscPoner(key, e.target.value);
     }
+  });
+
+  // Soltar el deslizador (o salir de la casilla) cierra el modo parcial ya,
+  // sin esperar a la pausa.
+  sec.addEventListener('change', e => {
+    if (e.target.closest('.adv-osc-fila')) advOscSoltado();
   });
 
   sec.addEventListener('click', e => {

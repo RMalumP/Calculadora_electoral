@@ -931,11 +931,42 @@ function advCoalCard() {
       </tbody></table>`).join('') + `</div>`;
 }
 
+/**
+ * Mientras se arrastra un deslizador (la oscilación), rehacer las tarjetas de
+ * abajo en cada fotograma sale carísimo: con las comunidades desplegadas son
+ * unas cuatro mil celdas que hay que destruir, volver a interpretar y volver a
+ * medir sesenta veces por segundo, y en un móvil el deslizador se queda en
+ * tres o cuatro fotogramas por segundo. Mientras dura el arrastre se rehace
+ * sólo el recuento final (el resumen de arriba se pinta aparte y sigue vivo) y
+ * lo demás se marca como pendiente para repintarlo al soltar.
+ */
+let _advRenderParcial = false;
+let _advRenderPendiente = false;
+
+/** Entra o sale del modo parcial; al salir, repinta lo que quedó pendiente. */
+function advRenderParcial(activo) {
+  if (activo) { _advRenderParcial = true; return; }
+  _advRenderParcial = false;
+  if (!_advRenderPendiente) return;
+  _advRenderPendiente = false;
+  if (_advLoaded) advRun();
+}
+
 function advRenderResults() {
+  const zona = select('#adv-results');
+  if (!zona) return;
+  const nacional = _advRenderParcial ? zona.querySelector('#adv-card-nacional') : null;
+  if (nacional) {
+    nacional.outerHTML = advNationalCard();
+    advAttachResultHandlers(zona.querySelector('#adv-card-nacional'));
+    _advRenderPendiente = true;
+    return;
+  }
   const terr = typeof advTerritorialCard === 'function' ? advTerritorialCard() : '';
-  select('#adv-results').innerHTML = advNationalCard() + advCoalCard() + terr + advExtrasCard() + advDistrictsCard();
+  zona.innerHTML = advNationalCard() + advCoalCard() + terr + advExtrasCard() + advDistrictsCard();
   advAttachResultHandlers();
   if (terr) advTerritorialAttach();
+  _advRenderPendiente = false;
 }
 
 /**
@@ -1009,7 +1040,7 @@ function advNationalCard() {
        </div>`
     : '';
 
-  return `<div class="card">
+  return `<div class="card" id="adv-card-nacional">
     <div class="card-header"><span class="dot"></span><span class="adv-card-title">Recuento final · ${advEscape(_advConfig.circunscripcion === 'nacional' ? 'circunscripción estatal' : _advConfig.circunscripcion === 'ccaa' ? 'circunscripciones autonómicas' : 'circunscripciones provinciales')}</span>
       <span class="adv-card-tools">
         <span class="menu-dd">

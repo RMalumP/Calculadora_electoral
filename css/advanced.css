@@ -1330,7 +1330,7 @@ tr.drag-over-below td { box-shadow: inset 0 -2px 0 var(--accent); }
 /* Tabla de resultados sin scroll horizontal: la candidatura cede espacio. */
 #adv-national-table { table-layout: fixed; min-width: 600px; }
 #adv-national-table td:first-child,
-#adv-national-table th:first-child { overflow: hidden; }
+#adv-national-table th:first-child { overflow: hidden; text-overflow: ellipsis; }
 
 /* La calculadora avanzada usa todo el ancho de la pantalla; el resto de
    pestañas conservan el ancho de lectura de siempre. */

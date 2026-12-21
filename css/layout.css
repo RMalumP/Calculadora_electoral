@@ -289,7 +289,8 @@ input.names-hidden-mode.names-has-value { color: #8b3131 !important; } /* rojo o
    con el gris de siempre. */
 thead tr th { --text-muted: var(--text-muted-head); }
 .adv-terr-table thead th,
-.adv-popup-table thead th { --text-muted: #6e6860; }
+.adv-popup-table thead th,
+.adv-district thead th { --text-muted: var(--text-muted-base); }
 
 /* Porcentaje editable de cada partido (calculadora) */
 .pct-cell .pct-input {
